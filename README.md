@@ -1,0 +1,91 @@
+# 思流 · ThoughtFlow
+
+[中文](#中文) · [English](#english) · Alpha 0.3.3-alpha.1
+
+## 中文
+
+思流在 DeepSeek Harness（DSH）对话右侧显示一张可以点击的地图。比如你在讨论产品方案时顺便问了一个技术问题，几十轮之后，可以从地图找到那段讨论，直接跳回原文。
+
+### 安装
+
+在 DSH 的插件管理里选择「添加插件」→「安装第三方插件」，粘贴以下地址，核对插件名 `dsh-thoughtflow`，确认安装并启用。按提示重新加载 DSH。
+
+```text
+https://github.com/Elsahey/Thoughtflow.git
+```
+
+也可以复制下面这句话给有安装权限的 DSH 助手。
+
+> 请从 https://github.com/Elsahey/Thoughtflow.git 安装并启用 DSH 插件 dsh-thoughtflow。请先核对来源，遇到权限或安全提示时让我确认。
+
+如果 Git 安装失败，点击 GitHub 的 **Code → Download ZIP**，解压后在插件管理中输入包含 `package.json` 的文件夹绝对路径。使用本地安装时请保留该目录。停用或卸载可在插件管理中完成。
+
+### 第一次使用
+
+打开一段已有多轮消息的对话，在右侧小地图上试试以下操作。
+
+| 操作 | 效果 |
+| --- | --- |
+| 悬停节点 | 预览讨论内容 |
+| 单击节点或预览中的问题 | 跳到讨论起点或对应问题 |
+| 拖动灰色框，或在小地图上滚动滚轮 | 同步滚动 DSH 对话 |
+| 双击节点或点击展开按钮 | 打开详情侧栏 |
+| 单击侧栏节点 | 定位原文，保持侧栏打开 |
+
+侧栏默认按**时间**展示。可用下拉菜单切换到**话题**、**目标**或**关系**，再选择时间顺序或语义归组。地图只覆盖已加载的消息。找不到早期讨论时，先载入更早的消息。
+
+当前为 Alpha 版。节点合并、目标分类和关联线可能不准确，请以原文为准。
+
+### 数据与费用
+
+基础功能在本地处理已加载的用户消息和助手回复，无需另填 API Key。插件按会话 ID 在本机保存视图与排列偏好。
+
+打开「AI 增强」会向 DSH 查询可用模型。没有可用模型时，请先在自己的 DSH 登录或配置服务商。可预览待发送内容，点击「确认发送并分析」后，插件通过 DSH 将所选批次的用户文本片段和编号发送给选定模型。每批最多 24 段，每段最多 600 个 UTF-16 代码单元。服务商可能收费并按其政策处理数据。若预览含敏感信息，请勿发送。插件只在当前会话页面保留增强结果。
+
+### 反馈
+
+请在 [Issues](https://github.com/Elsahey/Thoughtflow/issues) 附上 DSH 版本、视图、复现步骤、预期和实际结果。请用虚构对话举例，不要公开真实会话、凭据或未打码的截图和日志。
+
+## English
+
+ThoughtFlow adds a clickable conversation map to the right side of DeepSeek Harness (DSH). If a side question came up during a long planning session, use the map to find that discussion and jump back to the original message.
+
+### Install
+
+In the DSH plugin manager, choose **Add plugin → Install a third-party plugin**. Paste the address below, check that the package is `dsh-thoughtflow`, then install and enable it. Reload DSH if prompted.
+
+```text
+https://github.com/Elsahey/Thoughtflow.git
+```
+
+If your DSH assistant has installation permissions, you can also send it this request.
+
+> Please install and enable the DSH plugin dsh-thoughtflow from https://github.com/Elsahey/Thoughtflow.git. Check the source first and ask me to confirm any permission or security prompts.
+
+If Git installation fails, choose **Code → Download ZIP** on GitHub. Extract the archive and enter the absolute path of the folder containing `package.json` in the plugin manager. Keep that folder in place for local installs. Use the plugin manager to disable or uninstall ThoughtFlow.
+
+### First steps
+
+Open a conversation with several turns. Try these actions on the map.
+
+| Action | Result |
+| --- | --- |
+| Hover over a node | Preview a discussion |
+| Click a node or a question in the preview | Jump to the discussion start or that question |
+| Drag the gray box or use the wheel over the map | Scroll the DSH conversation |
+| Double-click a node or click the expand button | Open the detail sidebar |
+| Click a sidebar node | Jump to the message and keep the sidebar open |
+
+The interface currently uses Chinese labels. The sidebar starts in **Time (时间)**. Choose **Topic (话题)**, **Goal (目标)** or **Relationship (关系)** in the dropdown, then switch between chronological order and semantic grouping. Only loaded messages appear on the map. Load earlier messages to include older discussions.
+
+This is an alpha build. Grouping, inferred goals and links can be inaccurate. Check the original messages when in doubt.
+
+### Data and costs
+
+Basic mapping processes loaded user messages and assistant replies locally. No separate API key is required. The plugin stores view and ordering preferences locally by session ID.
+
+Opening **AI 增强** asks DSH for available models. If none appear, sign in or configure a provider in your own DSH settings. Preview the batch before clicking **确认发送并分析**. Once confirmed, DSH sends the selected user text fragments and their numeric IDs to the chosen model. A batch contains up to 24 fragments of up to 600 UTF-16 code units each. Provider fees and data policies may apply. Skip sending if the preview includes sensitive information. The plugin keeps enhanced results only on the current session page.
+
+### Feedback
+
+Open an [issue](https://github.com/Elsahey/Thoughtflow/issues) with your DSH version, selected view, steps to reproduce, expected result and actual result. Use a fictional example. Keep real conversations, credentials, and unredacted screenshots or logs out of public reports.
