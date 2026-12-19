@@ -1,10 +1,20 @@
 # 思流 · ThoughtFlow
 
-[中文](#中文) · [English](#english) · Alpha 0.3.3-alpha.1
+[中文](#中文) · [English](#english) · 0.4.0-alpha.1
 
 ## 中文
 
 思流在 DeepSeek Harness（DSH）对话右侧显示一张可以点击的地图。比如你在讨论产品方案时顺便问了一个技术问题，几十轮之后，可以从地图找到那段讨论，直接跳回原文。
+
+### 0.4.0-alpha.1 更新 · 时间全景
+
+打开右侧地图，选择 **时间 → 全景**。左列是你的提问，右列是对应的 AI 回答。实线表示时间顺序和问答归属，虚线表示推断出的跨组关联。
+
+- **对照阅读**　展开提问卡，同组回答会一起展开。悬停某一轮可高亮对应问答。点击提问明细定位原文，点击回答明细阅读完整文本。
+- **整理分组**　拖一张提问卡到另一张上，可以跨轮次合并，回答摘要随之合并。将展开后的单轮提问拖到空白处即可拆出。也可以只合并同组回答卡，或点击「分开摘要」。支持撤销和重做。
+- **浏览画布**　拖动空白处平移，按住 Ctrl 滚动缩放。点击「适应画布」看全局，点击「侧栏」返回。缩略图的视口拖动条与节点已分开。
+
+时间全景按本地规则分组并摘录原文，不会自动调用模型。手动分组只在当前会话页面的内存中保留，重新加载、切换会话或载入更早消息时可能重置。原始对话不会被修改。
 
 ### 安装
 
@@ -28,7 +38,7 @@ https://github.com/Elsahey/Thoughtflow.git
 | --- | --- |
 | 悬停节点 | 预览讨论内容 |
 | 单击节点或预览中的问题 | 跳到讨论起点或对应问题 |
-| 拖动灰色框，或在小地图上滚动滚轮 | 同步滚动 DSH 对话 |
+| 拖动灰色视口条，或在小地图上滚动滚轮 | 同步滚动 DSH 对话 |
 | 双击节点或点击展开按钮 | 打开详情侧栏 |
 | 单击侧栏节点 | 定位原文，保持侧栏打开 |
 
@@ -49,6 +59,16 @@ https://github.com/Elsahey/Thoughtflow.git
 ## English
 
 ThoughtFlow adds a clickable conversation map to the right side of DeepSeek Harness (DSH). If a side question came up during a long planning session, use the map to find that discussion and jump back to the original message.
+
+### 0.4.0-alpha.1 update · Timeline panorama
+
+Open the map and select **时间 → 全景** (Time → Panorama). Questions appear on the left and AI replies on the right. Solid lines show order and which replies belong to a question. Dashed lines suggest connections across groups.
+
+- **Compare turns.** Expand a question card to open its replies. Hover over a turn to highlight the matching pair. Click a question row to jump to the original message or a reply row to read its full text.
+- **Organize groups.** Drag one question card onto another, even across nonconsecutive turns. Their reply summaries merge too. Drag an individual question to empty space to split it out. You can also merge reply cards within a group or select **分开摘要** to separate them. Undo and redo are available.
+- **Navigate.** Drag empty space to pan and use Ctrl + wheel to zoom. Choose **适应画布** to fit the map or **侧栏** to return. The minimap now has a separate viewport handle.
+
+The timeline groups turns and extracts text locally without automatically calling a model. Manual edits stay in memory for the current session page and may reset on reload, session changes, or loading older messages. The original conversation stays intact.
 
 ### Install
 
@@ -72,7 +92,7 @@ Open a conversation with several turns. Try these actions on the map.
 | --- | --- |
 | Hover over a node | Preview a discussion |
 | Click a node or a question in the preview | Jump to the discussion start or that question |
-| Drag the gray box or use the wheel over the map | Scroll the DSH conversation |
+| Drag the gray viewport handle or use the wheel over the map | Scroll the DSH conversation |
 | Double-click a node or click the expand button | Open the detail sidebar |
 | Click a sidebar node | Jump to the message and keep the sidebar open |
 
