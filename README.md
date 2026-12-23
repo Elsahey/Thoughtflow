@@ -1,10 +1,17 @@
 # 思流 · ThoughtFlow
 
-[中文](#中文) · [English](#english) · 0.4.0-alpha.1
+[中文](#中文) · [English](#english) · 0.5.0-alpha.1
 
 ## 中文
 
 思流在 DeepSeek Harness（DSH）对话右侧显示一张可以点击的地图。比如你在讨论产品方案时顺便问了一个技术问题，几十轮之后，可以从地图找到那段讨论，直接跳回原文。
+
+### 0.5.0-alpha.1 更新 · 会话摘录与聚类全景
+
+- 在同一条提问或回答里选中文字，点 **划线** 直接摘录，或点 **写想法** 并保存。重复选择同一段、选取重叠片段都可以，每次独立保存。
+- 点右侧缩略图旁的书签图标打开 **摘录**，按对话顺序查看、编辑想法或移除单条摘录。误删可立即撤销。点 **回到原文** 可定位已加载的内容。
+- 摘录和想法按会话以明文保存在当前客户端的 localStorage，不自动发送给模型。共用设备时请注意隐私，清除站点数据可能丢失摘录。
+- 全景中的 **话题** 与 **目标** 使用黑白聚类图。话题归纳讨论内容，目标是对意图的推测，请结合原文判断。
 
 ### 0.4.0-alpha.1 更新 · 时间全景
 
@@ -59,6 +66,13 @@ https://github.com/Elsahey/Thoughtflow.git
 ## English
 
 ThoughtFlow adds a clickable conversation map to the right side of DeepSeek Harness (DSH). If a side question came up during a long planning session, use the map to find that discussion and jump back to the original message.
+
+### 0.5.0-alpha.1 update · Excerpts and cluster maps
+
+- Select text within a question or reply. Choose **划线** (Highlight) to save it immediately, or **写想法** (Add a note) and save. Repeated and overlapping selections are independent.
+- Open **摘录** (Excerpts) using the bookmark beside the minimap. Review excerpts in conversation order, edit notes, remove one entry or undo the last removal. **回到原文** jumps to a loaded passage.
+- Excerpts and notes are stored in plain text per conversation in this client's localStorage. They are not automatically sent to a model. Take care on shared devices. Clearing site data can erase your excerpts.
+- Topic and Goal panoramas now show monochrome clusters. Topics describe the discussion. Goals are inferred and may need verification.
 
 ### 0.4.0-alpha.1 update · Timeline panorama
 

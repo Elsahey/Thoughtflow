@@ -463,6 +463,7 @@ function Flow({face,session,id}){
  const listen=useMemo(()=>cb=>session.subscribe(cb),[session])
  const more=useSyncExternalStore(listen,()=>!!session.getSnapshot().hasMore)
  const [mode,setMode]=useState(0),[selected,select]=useState(-1),[notice,tell]=useState('')
+ const clips=useExcerpts(id,mode,setMode)
  const parse=useMemo(fragments,[face]),scroller=useRef(null),follow=useRef(true),landing=useRef(null)
  const sub=useMemo(()=>cb=>face.subscribe(cb),[face])
  const snap=useSyncExternalStore(sub,()=>face.getSnapshot())
@@ -484,7 +485,8 @@ function Flow({face,session,id}){
  const [box,place]=useState(null)
  const panelRef=useRef(null)
  const timeline=wide&&ui.view==='time',timeCache=useRef({undo:[],redo:[]})
- const board=useCanvas(wide&&!timeline,scroller,ui.view+'-'+ui.semantic,chart,autoPos,active)
+ const atlas=wide&&(ui.view==='topic'||ui.view==='goal'),atlasCache=useRef({serial:0})
+ const board=useCanvas(wide&&!timeline&&!atlas,scroller,ui.view+'-'+ui.semantic,chart,autoPos,active)
  const {pos,camera}=board
  const back=()=>setMode(wide?1:0)
  useEffect(()=>{
@@ -513,11 +515,11 @@ function Flow({face,session,id}){
   if(!mode)return
   const key=e=>{
    if(e.key!=='Escape'||e.repeat||e.isComposing)return
-   if(panelRef.current?.querySelector('[data-tf-reader]'))return
+   if(panelRef.current?.querySelector('[data-tf-reader]')||panelRef.current?.querySelector('[data-tf-atlas]')?.shadowRoot?.querySelector('aside:not([hidden])'))return
    e.stopPropagation();back()
   }
   const outside=e=>{
-   if(!wide&&panelRef.current&&!e.composedPath().includes(panelRef.current))back()
+   if(mode===1&&!e.composedPath().some(n=>n.hasAttribute?.('data-tf-selection'))&&panelRef.current&&!e.composedPath().includes(panelRef.current))back()
   }
   window.addEventListener('keydown',key,true)
   document.addEventListener('click',outside,true)
@@ -574,7 +576,9 @@ function Flow({face,session,id}){
  const style=wide
   ?{left:'4vw',right:'4vw',top:'5vh',bottom:'5vh',width:'auto',height:'auto'}
   :{left:'auto',right:box.right,top:box.top,bottom:'auto',width:Math.min(360,box.width-16),height:Math.min(box.height+70,innerHeight-box.top-10)}
- if(mini)return h(Rail,{box,g,rows,active,jump,pick,expand:()=>setMode(1),view:ui.view,landing})
+ const wrap=body=>h('div',{style:{display:'contents'}},clips.overlay,body)
+ if(mini)return wrap(h(Rail,{box,g,rows,active,jump,pick,expand:()=>setMode(1),clips,view:ui.view,landing}))
+ if(mode===3)return wrap(clips.sidebar(style,panelRef))
  const tree=ui.semantic&&ui.view!=='time'
  const width=wide?pos.reduce((v,p)=>Math.max(v,p.x+132),0):'100%',height=pos.reduce((v,p)=>Math.max(v,p.y+(wide?50:28)),0)
  const act=(t,click,label=t)=>h('button',{className:'tf-action',onClick:click,title:label,'aria-label':label},t)
@@ -583,13 +587,13 @@ function Flow({face,session,id}){
  // Mask only behind text so the branches remain visible in the gutter.
  const mask='.tf2 button:is(:hover,[aria-current=true]){--tf-tint:'+palette.hover+'}.tf2 .tf-caption{margin-left:-4px;padding:2px 0 2px 4px;background:linear-gradient(var(--tf-tint,transparent) 0 100%),'+palette.bg+'}'
  const desc={time:'按发言顺序',topic:'按主题路径归类',goal:'按预期结果归类',link:'按承接关系连接'}
- return h('section',{ref:panelRef,className:'tf2','aria-label':'思维图',style:{...style,display:'flex',flexDirection:'column',border:'1px solid '+palette.border,background:palette.bg,borderRadius:'var(--dsw-radius-xl,12px)',boxShadow:'0 6px 30px #0001',overflow:'hidden'}},
+ return wrap(h('section',{ref:panelRef,className:'tf2','aria-label':'思维图',style:{...style,display:'flex',flexDirection:'column',border:'1px solid '+palette.border,background:palette.bg,borderRadius:'var(--dsw-radius-xl,12px)',boxShadow:'0 6px 30px #0001',overflow:'hidden'}},
   h('style',null,css+mask),
-  h('div',{className:'tf-bar',style:{flexWrap:'wrap'}},ui.menu,ui.sort,h('span',{style:{flex:1}}),wide&&!timeline&&act('−',()=>board.zoom(.8),'缩小'),wide&&!timeline&&act(Math.round(camera.z*100)+'%',()=>board.zoom(1/camera.z),'原始大小'),wide&&!timeline&&act('+',()=>board.zoom(1.25),'放大'),wide&&!timeline&&act('适应画布',()=>board.center(true)),wide&&!timeline&&act('重置布局',board.reset),act(wide?'侧栏':'全景',()=>setMode(wide?1:2)),act('×',()=>setMode(0),'收起思维图')),
-  h('div',{style:{display:'flex',alignItems:'center',padding:'0 12px 6px',fontSize:12,color:palette.muted}},h('span',{style:{flex:1}},timeline?'按时间 · '+rows.length+' 轮 · 本地摘录　拖空白平移 · Ctrl + 滚轮缩放':desc[ui.view]+' · '+rows.length+' 轮 / '+g.length+' 片段'+(wide?'　拖空白平移 · 拖节点排布 · Ctrl + 滚轮缩放':'')),ui.ai),
+  h('div',{className:'tf-bar',style:{flexWrap:'wrap'}},ui.menu,!atlas&&ui.sort,!wide&&act('摘录 '+clips.count,clips.open,'查看摘录'),h('span',{style:{flex:1}}),wide&&!timeline&&!atlas&&act('−',()=>board.zoom(.8),'缩小'),wide&&!timeline&&!atlas&&act(Math.round(camera.z*100)+'%',()=>board.zoom(1/camera.z),'原始大小'),wide&&!timeline&&!atlas&&act('+',()=>board.zoom(1.25),'放大'),wide&&!timeline&&!atlas&&act('适应画布',()=>board.center(true)),wide&&!timeline&&!atlas&&act('重置布局',board.reset),act(wide?'侧栏':'全景',()=>setMode(wide?1:2)),act('×',()=>setMode(0),'收起思维图')),
+  h('div',{style:{display:'flex',alignItems:'center',padding:'0 12px 6px',fontSize:12,color:palette.muted}},h('span',{style:{flex:1}},atlas?(ui.patch.length?'AI 增强与本地分析':'本地分析')+' · '+rows.length+' 轮　拖空白平移 · 滚轮缩放':timeline?'按时间 · '+rows.length+' 轮 · 本地摘录　拖空白平移 · Ctrl + 滚轮缩放':desc[ui.view]+' · '+rows.length+' 轮 / '+g.length+' 片段'+(wide?'　拖空白平移 · 拖节点排布 · Ctrl + 滚轮缩放':'')),ui.ai),
   ui.options,
   more&&act('当前仅分析已加载内容 · 载入更早消息',async()=>{try{await session.loadOlder();select(-1);follow.current=true}catch{tell('更早的记录未能载入')}}),
-  timeline?h(TimeBoard,{rows,g,byTurn,active,jump,cache:timeCache}):h('div',{ref:scroller,...(wide?board.events:{}),style:{overflow:wide?'hidden':'auto',...(wide?{position:'relative',touchAction:'none',userSelect:'none',cursor:'grab',backgroundImage:'radial-gradient(circle, #8883 1px, transparent 1px)',backgroundSize:'20px 20px',backgroundPosition:camera.x+'px '+camera.y+'px'}:{}),flex:1,minHeight:64,overscrollBehavior:'contain',borderBlock:'1px solid '+palette.border}},
+  atlas?h(SemanticBoard,{view:ui.view,rows,nodes,patch:ui.patch,cache:atlasCache,byTurn,jump}):timeline?h(TimeBoard,{rows,g,byTurn,active,jump,cache:timeCache}):h('div',{ref:scroller,...(wide?board.events:{}),style:{overflow:wide?'hidden':'auto',...(wide?{position:'relative',touchAction:'none',userSelect:'none',cursor:'grab',backgroundImage:'radial-gradient(circle, #8883 1px, transparent 1px)',backgroundSize:'20px 20px',backgroundPosition:camera.x+'px '+camera.y+'px'}:{}),flex:1,minHeight:64,overscrollBehavior:'contain',borderBlock:'1px solid '+palette.border}},
    h('div',{style:{position:'relative',width,height,...(wide?{position:'absolute',left:0,top:0,transformOrigin:'0 0',transform:'translate('+camera.x+'px,'+camera.y+'px) scale('+camera.z+')'}:{})}},
     h('svg',{width:'100%',height,style:{position:'absolute',inset:0,pointerEvents:'none',overflow:'visible'}},...wires(chart.out,pos,wide,tree,board.clear?-1:chart.at[active])),
     ...chart.out.map((n,i)=>{
@@ -601,14 +605,627 @@ function Flow({face,session,id}){
       h('span',{style:{flex:'none',width:10,height:10,borderRadius:10,border:'1.5px solid '+(n.main?palette.accent:palette.muted),background:n.main?palette.accent:palette.bg}}),
       h('div',{className:wide?undefined:'tf-caption',style:{minWidth:0,flex:1}},h('div',{className:'tf-cut',style:{fontWeight:n.group||n.main||n.heading?600:400}},primary),h('div',{className:'tf-cut',style:{fontSize:11,color:palette.muted}},hint)))
     }))),
-  !timeline&&!board.clear&&h('div',{style:{...(wide?{position:'absolute',right:16,bottom:16,width:'min(320px,40%)',background:palette.bg,border:'1px solid '+palette.border,borderRadius:12,boxShadow:'0 3px 14px #0001'}:{}),padding:'10px 14px',maxHeight:'37%',overflow:'auto',overflowWrap:'anywhere'}},
+  !timeline&&!atlas&&!board.clear&&h('div',{style:{...(wide?{position:'absolute',right:16,bottom:16,width:'min(320px,40%)',background:palette.bg,border:'1px solid '+palette.border,borderRadius:12,boxShadow:'0 3px 14px #0001'}:{}),padding:'10px 14px',maxHeight:'37%',overflow:'auto',overflowWrap:'anywhere'}},
    h('div',{style:{color:palette.muted,fontSize:12}},cur.source+'推断 · '+cur.num+' · '+cur.kind),
    ui.view==='goal'&&h('strong',null,cur.goal),
    h('div',{style:{marginBlock:6,whiteSpace:'pre-wrap'}},cur.s),
    notice&&h('div',{role:'status'},notice),
-   act('定位原文',()=>jump(active,wide)),cur.parent>=0&&act('上游 '+g[cur.parent].num,()=>navigate(cur.parent)),...cur.refs.map(j=>h('button',{key:j,className:'tf-action',title:g[j].label,onClick:()=>navigate(j)},'关联 '+g[j].num)),active!==latest&&act('最新',()=>navigate(latest))))
+   act('定位原文',()=>jump(active,wide)),cur.parent>=0&&act('上游 '+g[cur.parent].num,()=>navigate(cur.parent)),...cur.refs.map(j=>h('button',{key:j,className:'tf-action',title:g[j].label,onClick:()=>navigate(j)},'关联 '+g[j].num)),active!==latest&&act('最新',()=>navigate(latest)))))
 }
 
+
+// Enrich vague requests only if the turn itself supplies a concrete object.
+function atlasPhrase(q,a,subject,category){
+ const context=q+' '+a
+ const cmd=context.match(/\/[a-z][a-z0-9_-]{1,20}(?=\s|$|[。，、）\x60])/i)?.[0]
+ if(/连线|上下文/.test(a)&&/画布/.test(q)&&/上下文/.test(a)&&/连线/.test(a))return '连线如何决定上下文'
+ if(/提取|还原/.test(q)&&/回答|问答/.test(q)&&/日志|事件/.test(context))return '从日志还原问答'
+ if(/换电脑|换机/.test(q)&&/会话|查询|记录/.test(q))return '换电脑能查旧会话吗'
+ if(/工具|各家/.test(q)&&/格式|记录规则/.test(q))return '日志格式是否通用'
+ if(/工具/.test(q)&&/换成|换用/.test(q)&&/日志|记录/.test(context))return '谁在写会话日志'
+ if(/输出|解释/.test(q)&&/轮次|几轮|turn\b/i.test(a))return '读懂查询里的轮次'
+ if(/文件|日志/.test(q)&&/打开|解压|读取/.test(q)&&/zstd|分帧/i.test(a))return '解压多帧日志'
+ if(/提取|还原/.test(q)&&/问答|提问|回答/.test(q)&&/日志|事件/.test(context))return '从日志还原问答'
+ if(/输出|解释/.test(q)&&/轮次|几轮|turn\b/i.test(a)&&/查询|文件|会话/.test(context))return '读懂查询结果中的轮次'
+ if(/例子|示例/.test(q)&&cmd)return cmd+' 用法示例'
+ if(/桌面|下载/.test(q)&&/下载/.test(a)&&/桌面/.test(a))return '桌面版在哪下载'
+ if(/日志|记录/.test(q)&&/位置|查找|哪里|在哪/.test(q))return '会话日志存在哪'
+ if(/兼容|产品|实现|原理|怎么工作/.test(q)&&/上下文/.test(a)&&/连线/.test(a))return '连线如何决定上下文'
+ if(/如何|怎样|为什么/.test(subject)&&subject.length>14)return subject.replace(/^(?:如何|怎样|为什么)/,'')
+ return subject
+}
+function atlasIntent(subject,category){
+ const t=subject.replace(/[？?。！!]+$/,'').replace(/^(?:能否|可以|能不能|能|是否|可不可以|想知道|我想知道)/,'')
+ if(/^(怎么|怎样|如何)/.test(t))return '学会'+t.slice(2)
+ if(/(哪里|在哪|从哪)/.test(t))return '找到'+t.replace(/在哪里|从哪里|哪里|在哪|从哪/,'')
+ if(/(怎么|如何|怎样)/.test(t))return '弄清'+t.replace(/(怎么|如何|怎样)/,'如何')
+ if(/有何区别|区别|有什么不同|差别/.test(t))return '比较'+t.replace(/有何区别|有什么区别|区别|有什么不同|有什么差别|差别/,'')
+ if(/吗$/.test(t))return '确认'+t.slice(0,-1).replace(/还?能/,'能否').replace(/还?有/,'是否有').replace(/是(?!否)/,'是不是')
+ if(/^(查找|核实|检查|对比|测试|寻找|解决|安装|确认|打开|实现|用|给|了解|解释|提取|查看|关闭|开通|找|看|验证|把|让|配置|接入|调整|区分|整理|设计)/.test(t))return t
+ if(/错误|失败|异常|不动|没反应|空白|不工作|不亮|错位|没有变化|无变化/.test(t))return '排查'+t
+ return '弄清'+(t||category)
+}
+// Build the two semantic lenses from the same ordered user turns.
+// The optional model patch already validated by network() can supply shorter names.
+const atlasTopics=[
+
+ ['画布与插件',/画布怎么工作|桌面端|桌面版|产品.{0,5}实现|独立应用|产品定位/],
+ ['工具兼容',/协议|换成.{0,12}工具|兼容范围|跨工具|其他工具/],
+ ['会话日志',/提取.{0,12}(回答|记录)|读.{0,5}日志|记录格式/],
+ ['会话日志',/日志|jsonl|zstd|事件流|分帧|记录规则/i],
+ ['文件溯源',/\/?why\b|溯源|谁改|查询输出|换电脑|换机查询/i],
+ ['工作流对比',/coze|dify|grasshopper|工作流|流程编排|工具.{0,5}替代/i],
+
+ ['广告设置',/广告|弹窗/],
+ ['屏幕连接',/屏幕|显示屏|黑屏|不亮|物理接口|接口数量|手绘屏|显示器|hdmi/i],
+ ['绘图操作',/笔尖|光标|滚轮/],
+ ['压力测试',/感应压力|压力信号|压力测试/],
+ ['绘图压感',/压感|笔压|笔刷|画笔|photoshop|感应压力/i],
+ ['设备驱动',/驱动|安装包|设备型号/],
+ ['外设连接',/鼠标|数位板|手绘屏|充电线|显示器|hdmi|usb|外接屏/i],
+
+ ['岗位方向',/选岗|性格|技术方向|适合.{0,6}岗位/],
+ ['内推与跳槽',/内推|跳槽|私交|合作关系|关系.{0,6}深|试探/],
+ ['招聘机会',/招聘|岗位|行业偏好|接触过的行业|求职|跳槽|投递|待遇|薪资/],
+ ['项目经历',/简历|项目经历|案例卡|代码.{0,5}写|作品集|面试/],
+ ['插件试用',/卸载|安装|启用|插件入口|两款插件|空白板|插件怎么|把入口|启用状态/],
+ ['会话画布',/画布|连线|追问|主线|岔路|走偏|思维图|思维导图|话题|缩略图|全景/],
+ ['界面设计',/配色|字号|字体|交互|界面|布局|排版|样式|视觉/],
+ ['构建与发布',/发布|上架|仓库|github|打包|部署/i]
+]
+const atlasShort=(str,n=10)=>{
+ const a=Array.from(str.trim().replace(/\s+/g,' '))
+ return a.length>n?a.slice(0,n-1).join('')+'…':a.join('')
+}
+function atlasModel(rows,nodes,cache){
+ const grouped=rows.map(()=>[])
+ for(const n of nodes)grouped[n.turn].push(n)
+ const topicMap=new Map(),words=new Map(),goals=[],parts=[]
+ const ignored=/^(?:技术|补充|几个|给我|看了|我看|说清楚|设置|情况|找不到|当前|说明|东西|功能|给出|先别|帮忙|只有|类型|想看|可以|目前|需要|现在|之前|关于|这个|的话|什么|出来|还是|进行|一下|帮忙|感觉|是否|问题|解决|相关|东西|目前|当前|状态|看看|那里|第一|第二|觉得|能否|不想|不要|哪个|一轮|试试|继续|告诉|情况|一个|一些|已经|应该|这边|希望|希望能|使用|通过|比如|这样|想要|用户|新的|时候|不是|不同|直接|原来|修改|还有|解释|打开|能够|主要|上面|需要|请问|理解|最后|就是|然后|这些|实际|怎么|能不能|回答|内容|简单|这里|详细|注意|重新|根据|非常|想法|why)$/i
+ const clean=q=>q.replace(/https?:\/\/(?:www\.)?github\.com\/[^/\s]+\/([\w.-]+)[^\s]*/gi,'$1').replace(/https?:\/\/[^\s]+/g,' 网页 ').replace(/[\x60*#]/g,'').trim()
+ const lists=rows.map(r=>nouns(clean(r.q)).filter(k=>!ignored.test(k)).slice(0,22))
+ for(const list of lists)for(const word of list)words.set(word,(words.get(word)||0)+1)
+ const names=new Map(),turns=rows.map(r=>[r.q,r.a])
+ const connections=new Map()
+ function connect(i,j,w,why){
+  if(i===j||i==null||j==null)return
+  const key=i<j?i+':'+j:j+':'+i
+  if(!connections.has(key)||connections.get(key)[2]<w)connections.set(key,[i,j,w,why])
+ }
+ const byTurn=[],explicit=/^(?:我(?:想要|希望|打算|准备|需要|想|要)|希望|目标是|我的目标是|请(?:帮我)?|帮我|给我|麻烦|我要你|寻找并|查找|对比|比较|检查|安装|测试|核实|找出|先写|实现|把.{1,16}(?:改成|换成|放在|整理)|让.{1,10}(?:支持|可以))/
+ for(const [t,row] of rows.entries()){
+  const q=clean(row.q),ns=grouped[t],ai=ns.find(n=>n.source==='AI')
+  const prev=parts[byTurn[t-1]],first=ns[0]
+  const parent=nodes[first?.parent]?.turn,up=parent<t?parts[byTurn[parent]]:null
+  const follow=/^(?:继续|还是不|然后呢|那呢|好的|明白|简单点|再试|说简单|再说|这句话|简单回答|确认一下|再看看|这么做|再来|可以了|已解决|再检查|不对|这个呢)/.test(q)&&q.length<28
+  const task=q.match(/(?:我的目标是|我希望|我想要|我想|帮我|请你|我的目的是|需要你)([^，。？！\n；]{4,54})/)
+  let subject=ai?.label||task?.[1]||title(q)||q||'第 '+(t+1)+' 轮'
+  subject=subject.replace(/^(?:请问|帮我|能不能|请你|想知道|希望|给我|我想要|先看一下|我想)/,'')||subject
+  const keys=lists[t].slice().sort((a,b)=>(words.get(b)-words.get(a))||b.length-a.length)
+  const shared=keys.find(k=>names.has(k)),same=parts[names.get(shared)]
+  const topic=atlasTopics.find(([,re])=>re.test(q))?.[0]
+
+  const object=keys.find(k=>words.get(k)>1)||keys.filter(k=>!/^\d+$/.test(k)).slice().sort((a,b)=>b.length-a.length)[0]
+  const fast=follow||/^(文件怎么|怎么打开|那怎么|文件如何|这个文件|几个步骤|再来|补充|把这个|解释一下)/.test(q)||/^(?:把入口|说简单|给一个|设置后|没有|几个|找不到|帮我看|重新|调整后|解释|试过|结果能|先别|用这个)/.test(q)||/^(?:那个|这个|这些|然后|这里|它|怎么用|具体|入口|刚才|在哪里|简单|如何打开|重新|看下|再找|调整后|试过|解释刚才|有影响吗)/.test(q)
+  let category=ai?.path.at(-1)||topic||(fast&&prev?.category)||same?.category||up?.category||first?.tags[0]?.split('/').at(-1)||object||prev?.category||subject
+  category=atlasShort(category,12)
+  if(!ai)subject=atlasPhrase(q,row.a,subject,category)
+  if(!topicMap.has(category))topicMap.set(category,topicMap.size)
+  const group=topicMap.get(category)
+  const previous=parts.findLast(p=>p.group===group)
+  const merge=!ai&&prev&&prev.group===group&&(follow||compact(prev.q)===compact(q))
+  let item=merge?prev:null
+  if(item)item.ts.push(t+1)
+  else{
+   const phrase=subject.replace(/^(?:请问|能否|我想知道|怎么样|怎样|能不能|我想|能帮我|麻烦|这个|能给我|能不能帮我|我希望|能不能给我|帮我|现在|请|怎么|如何)/,'')
+    .replace(/(?:能不能|可以|能够|一下|怎么|如何|什么样的|这个|具体的|这一次|那个|本次|当前|时候|是否|的那个|里面|一段|每一|不同的|有没有|刚才|哪些|每轮的|怎样|这里的)/g,'')
+    .replace(/(在哪里|在哪儿)/g,'在哪').replace(/\s+/g,' ').trim()
+   const phraseText=subject.length<=12?subject:phrase||subject
+   const short=atlasShort(phraseText.replace(/\s+/g,' '),13)
+   item={ts:[t+1],id:parts.length,q,category,group,keys,label:short}
+   parts.push(item)
+   if(previous)connect(previous.id,item.id,3,'两次提问都在讨论「'+category+'」。')
+   if(prev&&prev.group!==group){
+    const phrase=keys.find(k=>k.length>=2&&rows[t-1].a.toLowerCase().includes(k.toLowerCase()))
+    const revisit=/^(回到|继续|再看|重新|那么|跟|与|那|再找|还有)|相比|有.{0,3}区别/.test(q)
+    if(phrase||revisit)connect(prev.id,item.id,phrase?6:4,phrase?'上一轮回答中提到了「'+phrase+'」，下一轮继续询问。':'提问中有比较或回接的迹象，请核对两轮原文。')
+   }
+   if(same)connect(same.id,item.id,7,'两次提问都提到了「'+shared+'」。')
+   for(const n of ns){
+    for(const j of [n.parent,...n.refs]){
+     const other=nodes[j]
+     if(!other||other.turn>=t)continue
+     const src=byTurn[other.turn],p=parts[src]
+     const common=keys.find(k=>p.keys.includes(k))
+     if(!common&&p.group!==group&&!fast&&!ai&&!/回到|之前|再说|继续|上次/.test(q)&&!n.refs.includes(j))continue
+     connect(src,item.id,ai?10:common?8:5,common?'共同提到「'+common+'」。':(ai?'AI 分析':'本地推断')+' · 第 '+(t+1)+' 轮可能承接了第 '+(other.turn+1)+' 轮。')
+    }
+   }
+  }
+  // A single turn may ask about two distinct capabilities. Keep a shared source turn.
+  let nextTopic
+  if(!ai&&!merge){
+   const second=q.split(/(?:[？?；;。\n]|以及|还有|另外|与|和)/).map(s=>s.trim()).filter(s=>s.length>2).slice(1)
+   for(const phrase of second){
+    const name=atlasTopics.find(([,re])=>re.test(phrase))?.[0]
+    if(!name||name===category||(!/[?？；;。\n]|以及|还有|另外/.test(q)&&!/(?:功能|怎么|如何|是否|用法|在哪|需要)/.test(phrase)))continue
+    if(!topicMap.has(name))topicMap.set(name,topicMap.size)
+    const label=/why\b/i.test(phrase)&&/CLI/i.test(row.a)?'用 Why 要装 CLI 吗':atlasShort(title(phrase),12)
+    const extra={ts:[t+1],id:parts.length,q,category:name,group:topicMap.get(name),label,keys:nouns(phrase)}
+    const prior=parts.findLast(p=>p.group===extra.group)
+    parts.push(extra)
+    if(prior)connect(prior.id,extra.id,4,'共同讨论「'+name+'」。')
+    connect(item.id,extra.id,10,'同一轮提问涉及两个不同的话题。')
+    nextTopic=extra
+    break
+   }
+  }
+  for(const k of keys)names.set(k,item.id)
+  byTurn[t]=nextTopic?.id??item.id
+  const confirmed=classify(q)==='确认'||(/(可以用了|恢复正常|问题解决了|已经好了)/.test(q)&&!/[?？]/.test(q))
+  const clear=!!task||explicit.test(q)
+  const request=!/^(?:谢谢|好的|继续|嗯|可以|明白)[。！! ]*$/.test(q)&&q.length>=4&&!confirmed&&!follow
+  const guess=ai?.goal||atlasIntent(subject,category)
+  const anchor=goals.findLast(g=>g.group===group||g.other===group)
+  if(confirmed&&anchor){anchor.result='第 '+(t+1)+' 轮反馈已解决';anchor.ts.push(t+1);continue}
+  if(!request){
+   if(anchor&&follow)anchor.ts.push(t+1)
+   continue
+  }
+  const label=atlasShort(clear?task?.[1]||title(q).replace(/^(?:请|帮我)/,''):guess||subject,28)
+  const old=goals.find(g=>g.name===label&&(!clear||g.state==='提问明确'))
+  const goal=old||(!clear&&!ai&&anchor&&anchor.ts.length<6?anchor:null)
+  if(goal){
+   goal.ts.push(t+1)
+   if(clear)goal.state='提问明确'
+   if(goal.state==='待确认'&&/提取|还原|解决|对比|验证/.test(q))goal.name=label
+  }
+  else goals.push({group,other:nextTopic?.group,name:label,ts:[t+1],state:clear?'提问明确':'待确认',
+   why:clear?'来自第 '+(t+1)+' 轮的直接请求。':(ai?'AI 增强':'本地分析')+'根据第 '+(t+1)+' 轮提出的候选目标，请核对你的实际意图。'})
+ }
+ // Keep manual corrections by matching the original question and its occurrence, not its screen index.
+ const seen=new Map()
+ const ids=rows.map(({q})=>{const n=seen.get(q)||0;seen.set(q,n+1);return n+':'+q})
+ const lookup=new Map(ids.map((id,i)=>[id,i+1]))
+ const manual=cache.edits||new Map()
+ const merged=goals.map(g=>({...g,key:ids[g.ts[0]-1]}))
+ for(const [key,change] of manual){
+  const ts=change.ids.map(id=>lookup.get(id)).filter(Boolean)
+  if(!ts.length)continue
+  const idx=merged.findIndex(g=>g.key===key)
+  const entry={...change,ts,key}
+  if(idx<0)merged.push(entry);else merged[idx]=entry
+ }
+ function storeGoal(g){
+  if(!g.key)g.key='user-'+(++cache.serial)
+  manual.set(g.key,{...g,ids:g.ts.map(n=>ids[n-1])})
+  cache.edits=manual
+ }
+ const items=parts.map(p=>[p.label,p.ts,p.group]),details=parts.map(p=>atlasShort(p.q,86))
+ const links=Array.from(connections.values())
+ const ideas=links.filter(([a,b])=>parts[a].group!==parts[b].group&&!parts[a].ts.some(t=>parts[b].ts.includes(t))).sort((a,b)=>b[2]-a[2]).slice(0,6).map(([a,b,,why])=>[a,b,'「'+parts[a].label+'」和「'+parts[b].label+'」有什么联系？',why,'对照两次提问，看看后一次讨论有没有改变前面的判断。'])
+ return {items,details,turns,sets:[Array.from(topicMap.keys())],links,ideas,goals:merged,storeGoal}
+}
+
+// Keep the SVG renderer isolated from DSH styles. Only markup in this constant is static.
+function SemanticBoard({rows,nodes,view,patch,cache,byTurn,jump}){
+ const host=useRef(null),recent=useRef(null)
+ recent.current={rows,byTurn,jump}
+ const questions=JSON.stringify(rows.map(r=>r.q))
+ useEffect(()=>{
+  const el=host.current,root=el.shadowRoot||el.attachShadow({mode:'open'})
+  const model=atlasModel(rows,nodes,cache.current)
+  return mountAtlas(root,view,model,recent)
+ },[view,questions,patch])
+ return h('div',{ref:host,'data-tf-atlas':view,style:{display:'flex',position:'relative',minHeight:0,flex:1}})
+}
+function mountAtlas(root,view,model,recent){
+ root.innerHTML="<style>\n*{box-sizing:border-box}:host{color-scheme:light;margin:0;--paper:#fafafa;--ink:#202020;--mut:#666666;--border:#dedede;--accent:#222222;color:var(--ink);background:var(--paper);font:14px/1.6 \"Segoe UI\",\"Microsoft YaHei\",sans-serif;overflow:hidden}button,select{background:none;border:none;color:inherit;font:inherit;padding:6px 10px;cursor:pointer}button:hover,select:hover{background:#11111109}button,svg{display:block}button:disabled{opacity:.5}header,footer,.row,nav,.lens{display:flex;align-items:center}header{height:62px;border-bottom:1px solid var(--border);padding:0 24px;gap:16px}header strong{font-size:16px;letter-spacing:2px}header select{max-width:34vw;font-weight:500}nav{height:100%;gap:18px;margin-left:auto}nav button{color:var(--mut);height:100%;padding:0 6px;border-bottom:2px solid transparent}nav button[aria-pressed=true]{border-color:currentColor;color:var(--ink);font-weight:bold}\n.div{height:18px;width:1px;background:var(--border)}.sp{flex:1}main{height:calc(100dvh - 140px);position:relative;overflow:hidden}#board{width:100%;height:100%;cursor:grab;user-select:none;touch-action:none}#board:active{cursor:grabbing}\n#board text{font-family:inherit;fill:var(--ink);pointer-events:none}#board .label{font-size:15px;text-anchor:middle;paint-order:stroke;stroke-width:4px;stroke-linejoin:round}#board [data-node],#board [data-g],#board [data-edge]{cursor:pointer;outline:none}#board [data-node] text,#board [data-g] text{pointer-events:all}\n#board [data-node]:focus-visible circle,#board [data-node]:hover circle{stroke:#fff;stroke-width:3}\n#board .title{paint-order:stroke;stroke:#fafafa;stroke-width:5px;font-size:22px;font-family:\"Songti SC\",\"SimSun\",serif;font-weight:700;letter-spacing:2px}\n#board .seq{font:italic 17px Georgia;fill:#777777}\n#board .note{font-size:12px;fill:var(--mut)}\n#board [data-edge]:hover path:last-child{stroke:var(--accent);stroke-width:2.3}\n#info{position:absolute;top:22px;left:30px;pointer-events:none}#info b{font-size:14px;font-weight:600}small,.sub{font-size:12px;color:var(--mut)}.lens{position:absolute;bottom:16px;right:24px;background:var(--paper);gap:5px}.lens button{padding:5px 9px;font-size:15px}\n#legend{position:absolute;bottom:20px;left:30px;display:flex;align-items:center;gap:18px;font-size:12px;color:var(--mut);pointer-events:none}#legend span{display:flex;align-items:center;gap:7px}i.stroke{width:27px;border-top:2px solid #222222}i.faint{border-top:1px dashed #737373}\n.toggle{font-size:13px;display:flex;align-items:center;gap:6px;white-space:nowrap}input{accent-color:#222222}footer{height:78px;border-top:1px solid var(--border);gap:14px;padding:0 28px;background:#ffffff78}footer b{font-weight:600;color:var(--accent);font-size:13px;white-space:nowrap}#question{text-align:left;font-size:16px;font-weight:550;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}#source{white-space:nowrap}.arrow{font:23px Georgia}\naside{background:#ffffff;position:absolute;top:12px;right:12px;bottom:12px;width:min(355px,94%);border:1px solid var(--border);box-shadow:0 12px 32px #1010100d;overflow:auto;padding:20px 23px;scrollbar-width:thin}h2{font-size:21px;line-height:1.5;margin:18px 0 12px}p{line-height:1.8}hr{border:0;border-bottom:1px solid var(--border);margin:19px 0}aside button{text-align:left}aside button.pick{padding:6px 0;text-decoration:underline;text-underline-offset:5px;text-decoration-color:#adadad;font-size:13px;margin-right:14px}.turn{margin:16px 0}.turn b{display:block;margin:4px 0}.turn div{font-size:13px;color:var(--mut)}.accent{color:var(--accent)}\n@media(max-width:800px){header{height:94px;flex-wrap:wrap;gap:3px;padding:6px 14px}header select{max-width:68vw}nav{height:36px;margin-left:0;order:4;width:48%}.toggle{margin-left:auto;order:5}header .div,#legend,#source{display:none}#info{top:10px;left:14px}main{height:calc(100dvh - 166px)}footer{height:72px;gap:4px;padding:0 10px}footer b{display:none}#question{font-size:13px;white-space:normal;max-height:60px;padding:0 4px}.lens{right:8px;bottom:4px}aside{bottom:4px;top:auto;max-height:66%;width:calc(100% - 24px)}}\n[hidden]{display:none!important}#board [data-proof],#board [data-aim]{cursor:pointer}#goalActions{gap:10px;font-size:13px;white-space:nowrap}button.dark{background:#222;color:white;border-radius:5px;font-size:13px}#title{width:100%;padding:10px;font:inherit;border:1px solid #bbb;background:white}label.choice{display:flex;align-items:baseline;gap:5px;padding:6px;font-size:13px}label.choice:hover{background:#eee}#goalBar{font-size:13px}#goalBar button{text-decoration:underline;text-underline-offset:4px}input{accent-color:#222}\n@media(max-width:800px){#goalActions{order:6;font-size:12px}#goalBar small{display:none}#goalBar button{font-size:12px;padding:5px}#goalActions button{font-size:12px;padding:4px}nav{width:auto;margin-right:auto}#goalBar b{display:none}}\n\n:host{display:flex;flex-direction:column;position:relative;min-height:0;border-top:1px solid #ddd}\nmain{height:auto;min-height:0;flex:1}footer{height:54px;min-height:42px;padding:0 18px}\n#controls{position:absolute;right:18px;top:12px;z-index:1;background:var(--paper);gap:8px}\n#info{top:12px;left:18px}#goalActions{order:0}aside{z-index:3;overflow-wrap:anywhere}\n#legend{bottom:12px;left:18px}.lens{bottom:8px;right:18px}\nbutton.locate{padding:2px 4px;margin-left:10px;font-size:12px;text-decoration:underline}\n#pages{font-size:12px}#pages button{padding:3px 7px}\n#question{font-size:14px}button.pick{overflow-wrap:anywhere}\n</style><main><div class=\"row\" id=\"controls\"><div id=\"pages\" class=\"row\"><button id=\"earlier\">上一页</button><span id=\"page\"></span><button id=\"later\">下一页</button></div><label class=\"toggle\"><input type=\"checkbox\" id=\"all\">全部连线</label><div class=\"row\" id=\"goalActions\" hidden><label><input type=\"checkbox\" id=\"proven\">仅看明确目标</label><button class=\"dark\" id=\"create\">＋ 补充目标</button></div></div><div id=\"info\"></div><svg id=\"board\" aria-label=\"会话聚类图\"></svg>\n<div id=\"legend\"><span>● 讨论</span><span><i class=\"stroke\"></i>关键联系</span><span><i class=\"stroke faint\"></i>悬停看更多</span></div><div class=\"lens\"><button id=\"minus\" aria-label=\"缩小\">−</button><small id=\"zoom\"></small><button id=\"plus\" aria-label=\"放大\">+</button><div class=\"div\"></div><button id=\"reset\" style=\"font-size:13px\">复位</button></div>\n<aside hidden></aside></main>\n<footer id=\"topicBar\"><b>值得记录</b><small id=\"counter\"></small><button id=\"question\"></button><small id=\"source\"></small><div class=\"sp\"></div><button class=\"arrow\" id=\"prev\" aria-label=\"上一条\">‹</button><button class=\"arrow\" id=\"next\" aria-label=\"下一条\">›</button></footer><footer id=\"goalBar\" hidden><b>目标校对</b><small>修改仅在本次浏览有效</small><div class=\"sp\"></div><button id=\"unused\"></button><button id=\"restore\">恢复已排除</button></footer>\n"
+ let page=0
+ const limit=36
+ const data=[model],relations=[model.links]
+ function chunk(){
+  const start=page*limit,end=start+limit
+  const items=model.items.slice(start,end),keys=[...new Set(items.map(t=>t[2]))]
+  data[0]={...model,sets:[keys.map(i=>model.sets[0][i])],items:items.map(([name,t,k])=>[name,t,keys.indexOf(k)]),details:model.details.slice(start,end),
+   ideas:model.ideas.filter(([a,b])=>a>=start&&b>=start&&a<end&&b<end).map(([a,b,...rest])=>[a-start,b-start,...rest])}
+  relations[0]=model.links.filter(([a,b])=>a>=start&&b>=start&&a<end&&b<end).map(([a,b,...rest])=>[a-start,b-start,...rest])
+ }
+ chunk()
+const $=q=>root.querySelector(q),board=$('#board'),side=$('aside'),colors=['#252525','#373737','#303030','#464646']
+let s=0,m=view==='goal'?1:0,ins=0,groups,points,edges,bridges,hover=-1,active=null,cam,ratio,drag,worldW,worldH
+const D=()=>data[s], dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)||.01
+const pair=(a,b)=>[points[a],points[b]]
+function tree(list,keys){
+ const owner=new Map(keys.map(i=>[i,i])),chosen=[]
+ for(const e of list.slice().sort((a,b)=>b.w-a.w)){
+  const u=owner.get(e.a),v=owner.get(e.b)
+  if(u===v)continue
+  chosen.push(e)
+  for(const [id,c] of owner)if(c===v)owner.set(id,u)
+ }
+ return chosen
+}
+function assemble(){
+ points=D().items.map(([name,t,g,h],i)=>({i,name,ts:[t].flat(),g:m?h:g,w:0}))
+
+ groups=D().sets[0].map((name,k)=>{
+ const members=points.filter(n=>n.g===k)
+ return {name,k,members,rounds:[...new Set(members.flatMap(p=>p.ts))].sort((a,b)=>a-b)}
+ })
+ edges=relations[s].map(([a,b,w,why],i)=>{
+ const [p,q]=pair(a,b)
+ p.w+=w;q.w+=w
+ return {a,b,i,w,why,cross:p.g!==q.g}
+ })
+ bridges=tree(edges.filter(e=>e.cross).map(e=>({a:points[e.a].g,b:points[e.b].g,w:e.w,i:e.i})),groups.map(g=>g.k))
+ bridges.forEach(e=>edges[e.i].bridge=true)
+ for(const g of groups){
+ const local=edges.filter(e=>!e.cross&&points[e.a].g===g.k)
+ tree(local,g.members.map(p=>p.i)).forEach(e=>e.inner=true)
+ for(const p of g.members){
+ p.bridge=edges.some(e=>e.bridge&&(e.a===p.i||e.b===p.i))
+ p.r=Math.min(20,Math.round(6+p.w*.31))
+ }
+ }
+}
+function push(a,b,f){
+ const d=dist(a,b),x=(b.x-a.x)*f/d,y=(b.y-a.y)*f/d
+ a.fx+=x;a.fy+=y;b.fx-=x;b.fy-=y
+}
+function walk(arr,t){
+ for(const a of arr){const f=Math.min(1,t/(Math.hypot(a.fx,a.fy)||1));a.x+=a.fx*f;a.y+=a.fy*f;a.fx=a.fy=0}
+}
+// Separate communities, then relax the discussion nodes. Only true connections act as springs.
+function place(){
+ const portrait=board.clientWidth<board.clientHeight*.97
+ const ar=portrait?.65:Math.min(2,Math.max(1.35,board.clientWidth/board.clientHeight))
+ const order=groups.slice().sort((a,b)=>bridges.filter(e=>[e.a,e.b].includes(a.k)).length-bridges.filter(e=>[e.a,e.b].includes(b.k)).length)
+ const start=order[0].k
+ let route=[start]
+ while(route.length<order.length){
+ const next=bridges.find(e=>[e.a,e.b].includes(route.at(-1))&&![e.a,e.b].every(k=>route.includes(k)))||bridges.find(e=>route.includes(e.a)!==route.includes(e.b))
+ route.push(next?(route.includes(next.a)?next.b:next.a):order.find(g=>!route.includes(g.k)).k)
+ }
+ groups.forEach(g=>{
+ const j=route.indexOf(g.k),n=g.members.length
+ Object.assign(g,{x:j<0?50:(j-(order.length-1)/2)*220,y:j<0?320:Math.sin(j*2.25+.4)*178,fx:0,fy:0,rx:n===1?98:137+15*n,ry:n===1?80:95+13*n})
+ })
+ for(let step=0;step<420;step++){
+ for(const a of groups){
+ a.fx-=a.x*.028/ar;a.fy-=a.y*.028*ar
+ for(const b of groups)if(b.k>a.k){
+ const l=dist(a,b),r=Math.hypot((a.x-b.x)/(a.rx+b.rx+55),(a.y-b.y)/(a.ry+b.ry+48))
+ push(a,b,-1050/l-Math.max(0,1-r)*125)
+ }
+ }
+ for(const {a,b,w} of bridges)push(groups[a],groups[b],(dist(groups[a],groups[b])-295)*.004*w)
+ walk(groups,Math.min(10,1+(420-step)/15))
+ }
+ for(const g of groups)g.members.forEach((p,j)=>{
+ const a=j*6.283/g.members.length+g.k*.73
+ Object.assign(p,{x:g.x+Math.cos(a)*74,y:g.y+Math.sin(a)*56,fx:0,fy:0})
+ })
+ for(let step=0;step<350;step++){
+ for(const p of points){
+ const g=groups[p.g]
+ p.fx+=(g.x-p.x)*.066;p.fy+=(g.y-p.y)*.106
+ for(const q of g.members)if(p.i<q.i){
+ const r=dist(p,q)
+ push(p,q,-515/r-Math.max(0,120-r)*.55)
+ }
+ }
+ for(const e of edges){
+ const [p,q]=pair(e.a,e.b)
+ push(p,q,e.cross?(e.bridge?3.6:.34):.014*e.w*(dist(p,q)-90))
+ }
+ walk(points,Math.min(5,.15+(350-step)/36))
+ }
+ spread()
+}
+function bounds(g){
+ const left=Math.min(...g.members.map(p=>p.x-68)),right=Math.max(...g.members.map(p=>p.x+68))
+ const top=Math.min(...g.members.map(p=>p.y-p.r))-79,bottom=Math.max(...g.members.map(p=>p.y+p.r))+48
+ return {x:(left+right)/2,y:(top+bottom)/2,w:(right-left)/2,h:(bottom-top)/2}
+}
+function spread(){
+ for(let i=0;i<22;i++)for(const g of groups)for(const h of groups)if(h.k>g.k){
+ const a=bounds(g),b=bounds(h),x=a.w+b.w+42-Math.abs(a.x-b.x),y=a.h+b.h+27-Math.abs(a.y-b.y)
+ if(x>0&&y>0){
+ const dx=x<y?(a.x>b.x?1:-1)*x*.51:0,dy=x>=y?(a.y>b.y?1:-1)*y*.51:0
+ for(const p of g.members){p.x+=dx;p.y+=dy}
+ for(const p of h.members){p.x-=dx;p.y-=dy}
+ }
+ }
+}
+function fit(){
+ const bs=groups.map(bounds),l=Math.min(...bs.map(b=>b.x-b.w)),r=Math.max(...bs.map(b=>b.x+b.w)),t=Math.min(...bs.map(b=>b.y-b.h)),b=Math.max(...bs.map(b=>b.y+b.h))
+ worldW=board.clientWidth;worldH=board.clientHeight
+ ratio=Math.max(.1,Math.min(1.55,(worldW-106)/(r-l),(worldH-154)/(b-t)))
+ cam={x:(worldW-(l+r)*ratio)/2,y:(worldH-(t+b)*ratio)/2,z:ratio}
+}
+function outline(g){
+ const box=bounds(g),cx=box.x,cy=box.y+17
+ const pts=[]
+ for(let i=0;i<60;i++){
+ const a=i*Math.PI/30,c=Math.cos(a),s=Math.sin(a)
+ let range=-Infinity
+ for(const n of g.members){
+ const x=n.x-cx,y=n.y+5-cy
+ const h=Math.hypot(c*78,s*65)
+ const value=x*c+y*s+h
+ if(value>range){range=value;pts[i]=[n.x+78*78*c/h,n.y+5+65*65*s/h]}
+ }
+ }
+ for(let k=0;k<18;k++){
+ const last=pts.slice()
+ for(let i=0;i<60;i++)pts[i]=[0,1].map(j=>(last[(i+59)%60][j]+last[i][j]+last[(i+1)%60][j])/3)
+ }
+ return 'M'+pts.join('L')+' Z'
+}
+
+function captions(){
+ const taken=points.map(p=>[p.x,p.y,p.r+5,p.r+5])
+ function score(x,y,w,h){
+ let value=0
+ for(const [cx,cy,rx,ry] of taken)if(Math.abs(cx-x)<rx+w&&Math.abs(cy-y)<ry+h)value+=1000
+ for(const e of edges)if(e.bridge||e.inner){
+ const [a,b]=pair(e.a,e.b)
+ for(let i=0;i<=50;i++){
+ if(Math.abs(a.x+(b.x-a.x)*i/50-x)<w+3&&Math.abs(a.y+(b.y-a.y)*i/50-y)<h+4){value+=e.bridge?60:12;break}
+ }
+ }
+ return value
+ }
+ for(const g of groups){
+ const b=bounds(g),y=b.y-b.h+22,tw=Array.from(g.name).reduce((n,c)=>n+(c.charCodeAt(0)>255?12:7),4)
+ g.tx=[0,-30,30,-55,55,-76,76].map(dx=>[b.x+dx,score(b.x+dx,y-8,tw,14)+Math.abs(dx)*.1]).sort((a,b)=>a[1]-b[1])[0][0]
+ taken.push([g.tx,y-8,tw,14])
+ }
+ for(const p of points){
+ const w=Array.from(p.name).reduce((n,c)=>n+(c.charCodeAt(0)>255?7.5:4.6),3),y=p.r+23
+ p.ly=[y,-y+9].sort((a,b)=>score(p.x,p.y+a-5,w,10)-score(p.x,p.y+b-5,w,10))[0]
+ taken.push([p.x,p.y+p.ly-5,w,10])
+ }
+}
+const library=[model.goals]
+const goals=()=>library[s], visibleGoals=()=>goals().map((g,i)=>({...g,i})).filter(g=>!g.hidden&&(!$('#proven').checked||g.state!=='待确认'))
+const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+let graphGoals=[],proof=[],goalHeight=0
+function switchLens(){
+ $('#goalActions').hidden=!m;$('.toggle').hidden=!!m;$('#topicBar').hidden=!!m;$('#goalBar').hidden=!m
+ $('#legend').innerHTML=m?'<span>● 提问依据</span><span><i class="stroke"></i>明确目标</span><span><i class="stroke faint"></i>推测目标</span>':topicLegend
+}
+const topicLegend=$('#legend').innerHTML
+function placeGoals(){
+ graphGoals=visibleGoals()
+ const seen=new Set(graphGoals.flatMap(g=>g.ts))
+ proof=[...seen].sort((a,b)=>a-b).map(n=>({n,targets:graphGoals.filter(g=>g.ts.includes(n))}))
+ const total=graphGoals.length
+ goalHeight=Math.max(460,proof.length*48,total*133)
+ const dx=[28,-30,10,-12]
+ graphGoals.forEach((g,i)=>{g.x=564+dx[i%4];g.y=goalHeight*(i+.5)/total})
+ proof.forEach((p,i)=>{p.x=270+Math.sin(i*.92)*23;p.y=(i+.5)*goalHeight/proof.length})
+ worldW=board.clientWidth;worldH=board.clientHeight
+ ratio=Math.max(.15,Math.min(1.4,(worldW-62)/950,(worldH-122)/goalHeight))
+ cam={x:(worldW-950*ratio)/2,y:(worldH-goalHeight*ratio)/2,z:ratio}
+ $('#info').innerHTML='<b>想达成什么　/　'+graphGoals.length+' 项</b><br><small>由左侧提问查看依据，点右侧目标确认或修正</small>'
+ const unused=D().turns.map((_,i)=>i+1).filter(n=>!seen.has(n))
+ $('#unused').textContent=unused.length?'未归入目标的提问　'+unused.length+' 轮':'查看全部提问'
+ $('#unused').onclick=()=>evidencePanel(unused.length?unused:D().turns.map((_,i)=>i+1))
+ $('#restore').disabled=!goals().some(g=>g.hidden)
+ goalDraw()
+}
+function cleanLabel(q){return atlasShort(title(q)||q,14)}
+function goalDraw(){
+ const a=active?.aim,turn=active?.turn,link=hover>=0?hover:null
+ let l='',tags=''
+ for(const p of proof){
+ const related=link!=null?p.n===link:turn?p.n===turn:a!=null?p.targets.some(g=>g.i===a):true
+ const label=cleanLabel(D().turns[p.n-1][0])
+ for(const g of p.targets){
+ const bold=link!=null?p.n===link:turn?turn===p.n:a===g.i
+ const grey=!bold&&(link!=null||turn||a!=null)
+ const tentative=g.state==='待确认'
+ const path='M'+p.x+' '+p.y+' C'+(p.x+135)+' '+p.y+' '+(g.x-155)+' '+g.y+' '+(g.x-26)+' '+g.y
+ l+='<g data-aim="'+g.i+'" style="cursor:pointer"><path d="'+path+'" fill="none" stroke="transparent" stroke-width="10"/><path d="'+path+'" fill="none" stroke="'+(grey?'#e6e6e6':bold?'#111':'#939393')+'" stroke-width="'+(bold?2.2:1.15)+'" '+(tentative?'stroke-dasharray="5 5"':'')+'/></g>'
+ }
+ tags+='<g role="button" tabindex="0" data-proof="'+p.n+'" transform="translate('+p.x+' '+p.y+')" opacity="'+(related?1:.32)+'"><title>'+esc(label)+'</title><rect x="-258" y="-21" width="270" height="42" fill="transparent"/><text x="-245" y="5" class="note">'+String(p.n).padStart(2,'0')+'</text><text text-anchor="end" x="-24" y="5" style="font-size:14px">'+esc(label)+'</text><circle r="'+(p.targets.length>1?7:4.5)+'" fill="#262626"/></g>'
+ }
+ for(const g of graphGoals){
+ const guess=g.state==='待确认',on=link!=null?g.ts.includes(link):turn?g.ts.includes(turn):a==null||a===g.i
+ const long=Array.from(g.name),splitAt=long.length<=16?16:14,name1=long.slice(0,splitAt).join(''),name2=long.slice(splitAt).join('')
+ tags+='<g role="button" tabindex="0" data-aim="'+g.i+'" transform="translate('+g.x+' '+g.y+')" opacity="'+(on?1:.32)+'"><rect x="-30" y="-48" width="384" height="104" fill="transparent"/><path d="M-34 -4 L-26 0 L-34 4" fill="none" stroke="#666"/><circle r="19" fill="'+(guess?'white':'#222')+'" stroke="#222" stroke-width="1.6" '+(guess?'stroke-dasharray="4 4"':'')+'/>'+ (guess?'<text y="6" text-anchor="middle" style="font-size:18px">?</text>':'<circle r="6" fill="#fff"/>')+'<text x="38" y="-14" class="note">'+g.state+'　·　'+g.ts.length+' 轮依据'+(g.result?'　/　'+g.result:'')+'</text><text x="38" y="16" class="title" style="font-size:20px;letter-spacing:.2px">'+esc(name1)+(name2?'<tspan x="38" dy="25">'+esc(name2)+'</tspan>':'')+'</text></g>'
+ }
+ board.innerHTML='<g id="plane">'+l+tags+(!graphGoals.length?'<text x="475" y="200" text-anchor="middle">暂无目标，可自行填写或恢复已排除的目标</text>':'')+'</g>'
+ transform()
+}
+function records(ts){
+ return ts.map(n=>{
+  const row=recent.current.rows[n-1]
+  if(!row)return ''
+  return '<div class="turn"><small>第 '+n+' 轮</small><button class="locate" data-jump="'+n+'">定位原文 ↗</button><b>'+esc(atlasShort(row.q,500))+'</b><div>'+esc(atlasShort(row.a,250))+'</div></div>'
+ }).join('')
+}
+function drawer(name,body,left){
+ side.innerHTML='<div class="row"><small>'+name+'</small><div class="sp"></div><button id="close" aria-label="关闭">✕</button></div>'+body
+ side.hidden=false;side.scrollTop=0;side.style.left=left&&worldW>800?'12px':'auto'
+ hover=-1;goalDraw()
+}
+function evidencePanel(ts){
+ active=ts.length===1?{turn:ts[0]}:null
+ const links=ts.length===1?graphGoals.filter(g=>g.ts.includes(ts[0])).map(g=>'<button class="pick" data-show="'+g.i+'">'+esc(g.name)+' ↗</button>').join(''):''
+ drawer('会话依据 · '+ts.length+' 轮',records(ts)+links,false)
+}
+function aimPanel(i){
+ const g=goals()[i];active={aim:i}
+ drawer('目标　/　'+g.state,'<h2>'+esc(g.name)+'</h2><p>'+esc(g.why)+'</p>'+(g.result?'<b>'+g.result+'</b>':'')+'<div class="row">'+(g.state==='待确认'?'<button class="dark" data-yes="'+i+'">这是我的目标</button>':'')+'<button data-edit="'+i+'">修改</button><button data-hide="'+i+'">排除</button></div><hr><small>依据来自用户提问 · '+g.ts.length+' 轮</small>'+records(g.ts),true)
+}
+function editor(i){
+ const g=goals()[i];active=null
+ drawer('由你定义目标','<form><h2>'+(g?'修改目标':'补充目标')+'</h2><input id="title" maxlength="28" required placeholder="我想达成…" value="'+esc(g?.name||'')+'"><p>选择能支持这个目标的提问</p>'+D().turns.map(([q],j)=>'<label class="choice"><input type="checkbox" value="'+(j+1)+'" '+(g?.ts.includes(j+1)?'checked':'')+'>'+ (j+1)+'　'+esc(atlasShort(q,100))+'</label>').join('')+'<p id="warn"></p><button class="dark">保存目标</button></form>',false)
+ side.querySelector('form').onsubmit=e=>{
+ e.preventDefault()
+ const name=$('#title').value.trim(),ts=[...side.querySelectorAll('input:checked')].map(el=>+el.value)
+ if(!name||!ts.length){$('#warn').textContent='请填写目标并至少选择一轮提问。';return}
+ goals()[i]={key:g?.key,name,ts,state:'我填写的',why:'你指定了这个目标和对应提问。'};model.storeGoal(goals()[i])
+ update()
+ }
+}
+$('#create').onclick=()=>editor(goals().length)
+$('#restore').onclick=()=>{goals().forEach(g=>{if(g.hidden){g.hidden=false;model.storeGoal(g)}});update()}
+$('#proven').onchange=()=>update()
+function act(b){
+ const t=b.dataset
+ if(t.show!=null)aimPanel(+t.show)
+ if(t.yes!=null){goals()[+t.yes].state='我已确认';model.storeGoal(goals()[+t.yes]);update()}
+ if(t.hide!=null){goals()[+t.hide].hidden=true;model.storeGoal(goals()[+t.hide]);update()}
+ if(t.edit!=null)editor(+t.edit)
+}
+
+function render(){
+ if(m)return goalDraw()
+ if(hover<0||!points[0].ly)captions()
+ let zones='',lines='',dots='',labels=''
+ const hit=hover>=0?[hover]:active?.ids||[]
+ const chosen=i=>hit.includes(i)
+ const adjacent=new Set(hit)
+ for(const e of edges)if(chosen(e.a)||chosen(e.b)){adjacent.add(e.a);adjacent.add(e.b)}
+ for(const g of groups){
+ const b=bounds(g),single=false,x=g.tx,y=b.y-b.h+22
+ if(!single)zones+='<path fill="#ededed" fill-opacity=".86" stroke="#cdcdcd" stroke-width="1" d="'+outline(g)+'"/>'
+ labels+='<g data-g="'+g.k+'" tabindex="0" role="button" transform="translate('+x+' '+y+')"><text text-anchor="middle" class="'+(single?'note':'title')+'">'+(single?'独立问题':esc(g.name))+'</text></g>'
+ }
+ for(const e of edges){
+ const [a,b]=pair(e.a,e.b),direct=chosen(e.a)||chosen(e.b),on=chosen(e.a)&&chosen(e.b)
+ const extra=!e.bridge&&!e.inner
+ if(extra&&!direct&&!$('#all').checked)continue
+ const strong=on||direct&&hover>=0
+ const c=strong?'#090909':e.bridge?'#2b2b2b':extra?'#888888':'#a2a2a2'
+ const path='M'+a.x+' '+a.y+' L'+b.x+' '+b.y
+ lines+='<g data-edge="'+e.i+'" opacity="'+(hit.length&&!direct?.22:extra&&!strong?.54:1)+'"><title>'+esc(e.why)+'</title><path d="'+path+'" stroke="transparent" stroke-width="14"/><path d="'+path+'" stroke="'+c+'" stroke-width="'+(strong?2.5:e.bridge?1.85:1.15)+'" '+(extra&&!strong?'stroke-dasharray="4 5"':'')+'/></g>'
+ }
+ points.forEach(p=>{
+ const selected=chosen(p.i),c=selected?'#111111':colors[p.g%colors.length]
+ dots+='<g role="button" tabindex="0" aria-label="'+esc(p.name)+'" data-node="'+p.i+'" opacity="'+(hit.length&&!adjacent.has(p.i)?.35:1)+'" transform="translate('+p.x+' '+p.y+')">'+
+ '<title>'+esc(D().details?.[p.i]||p.name)+' · 第 '+p.ts.join('、')+' 轮</title><rect x="-22" y="-23" width="44" height="46" fill="transparent"/>'+(p.bridge||selected?'<circle r="'+(p.r+4)+'" fill="none" stroke="'+(selected?'#111111':'#2b2b2b')+'" stroke-width="1.3"/>':'')+
+ '<circle r="'+p.r+'" fill="'+c+'"/><text class="label" y="'+p.ly+'" stroke="'+'#eeeeee'+'" font-weight="'+(p.bridge?650:450)+'">'+esc(p.name)+'</text></g>'
+ })
+ board.innerHTML='<g id="plane">'+zones+lines+dots+labels+'</g>'
+ transform()
+}
+function transform(){
+ $('#plane').setAttribute('transform','translate('+cam.x+' '+cam.y+') scale('+cam.z+')')
+ $('#zoom').textContent=Math.round(cam.z/ratio*100)+'%'
+}
+function zoom(f,x=worldW/2,y=worldH/2){
+ const z=Math.max(.4*ratio,Math.min(3*ratio,cam.z*f))
+ cam={x:x+(cam.x-x)*z/cam.z,y:y+(cam.y-y)*z/cam.z,z};transform()
+}
+function bar(){
+ $('#topicBar').hidden=!D().ideas.length
+ if(!D().ideas.length)return
+ $('#counter').textContent=(ins+1)+' / '+D().ideas.length
+ $('#question').textContent=D().ideas[ins][2]+'  ↗'
+ $('#source').textContent='第 '+D().ideas[ins].slice(0,2).map(i=>points[i].ts[0]).sort((a,b)=>a-b).join('、')+' 轮'
+}
+function show(type,i){
+ const g=groups[i],p=points[i],e=edges[i],tip=D().ideas[i]
+ let title,ids,kicker,desc='',actions=''
+ const pick=(t,n,label)=>'<button class="pick" data-action="'+t+'" data-id="'+n+'">'+esc(label)+'</button>'
+ if(type==='idea'){
+ title=tip[2];ids=tip.slice(0,2);kicker='值得记录 · '+(i+1)+' / '+D().ideas.length
+ desc='<p>'+esc(tip[3])+'</p><b class="accent">可以试试</b><p>'+esc(tip[4])+'</p>'
+ }else if(type==='node'){
+ title=D().details?.[i]||p.name;ids=[i];kicker=groups[p.g].name+'　/　讨论'
+ for(const l of edges.filter(l=>[l.a,l.b].includes(i)).sort((a,b)=>b.w-a.w)){
+ const other=points[l.a===i?l.b:l.a]
+ actions+=pick('edge',l.i,(l.bridge?'↗ ':'')+other.name)
+ }
+ }else if(type==='group'){
+ title=g.name;ids=g.members.map(n=>n.i);kicker=(m?'目标':'话题')+'　/　'+g.rounds.length+' 轮'
+ }else{
+ title=points[e.a].name+' × '+points[e.b].name;ids=[e.a,e.b]
+ kicker=e.bridge?'关键联系':e.cross?'跨组关联':'组内关联';desc='<p>'+esc(e.why)+'</p>'
+ }
+ if(type!=='node')actions=ids.map(n=>pick('node',n,points[n].name)).join('')
+ const ts=[...new Set(ids.flatMap(id=>points[id].ts))].sort((a,b)=>a-b)
+ active={type,i,ids};hover=-1
+ side.innerHTML='<div class="row"><small>'+esc(kicker)+'</small><div class="sp"></div><button id="close" aria-label="关闭">✕</button></div><h2>'+esc(title)+'</h2>'+desc+actions+'<hr><small>会话摘录　/　'+ts.length+' 轮</small>'+records(ts)
+ side.hidden=false;side.scrollTop=0
+ const xs=ids.map(id=>points[id].x*cam.z+cam.x)
+ side.style.left=worldW>800&&Math.max(...xs)>worldW-380&&Math.min(...xs)>375?'12px':'auto'
+ render()
+}
+function closeSide(){side.hidden=true;active=null;hover=-1;render()}
+function update(){
+ active=null;side.hidden=true;hover=-1
+ switchLens()
+
+ if(m)return placeGoals()
+ assemble();place();fit();render();bar()
+ $('#info').innerHTML='<b>'+D().turns.length+' 轮　/　'+D().sets[0].length+' 个'+(m?'目标':'话题')+'</b><br><small>'+bridges.length+' 条关键联系　·　点击连线查看依据</small>'
+
+}
+$('#all').onchange=render
+$('#reset').onclick=update
+$('#plus').onclick=()=>zoom(1.2)
+$('#minus').onclick=()=>zoom(.83)
+$('#question').onclick=()=>show('idea',ins)
+for(const [key,dir] of [['prev',-1],['next',1]])$('#'+key).onclick=()=>{ins=(D().ideas.length+ins+dir)%D().ideas.length;bar();show('idea',ins)}
+side.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.jump){const {byTurn,jump}=recent.current;jump(byTurn[+b.dataset.jump-1],true)}else if(b.id==='close')closeSide();else if(m)act(b);else show(b.dataset.action,+b.dataset.id)}
+function target(e){return e.target.closest('[data-node],[data-edge],[data-g],[data-aim],[data-proof]')?.dataset||{}}
+function click(t){if(t.aim!=null)return aimPanel(+t.aim);if(t.proof!=null)return evidencePanel([+t.proof]);if(t.node!=null)show('node',+t.node);else if(t.g!=null)show('group',+t.g);else if(t.edge!=null)show('edge',+t.edge);else closeSide()}
+board.onpointerdown=e=>{
+ if(e.button)return
+ const t=target(e),p=m?null:points[t.node]
+ drag={t,x:e.clientX,y:e.clientY,p:p&&{...p},cam:{...cam}}
+ board.setPointerCapture(e.pointerId)
+}
+board.onpointermove=e=>{
+ if(!drag){
+ const n=Number((m?target(e).proof:target(e).node)??-1)
+ if(n!==hover){hover=n;render()}
+ return
+ }
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y
+ if(!drag.moved&&Math.hypot(dx,dy)<5)return
+ drag.moved=true
+ if(drag.p){
+ const n=points[drag.t.node]
+ n.x=drag.p.x+dx/cam.z;n.y=drag.p.y+dy/cam.z;render()
+ }else{cam.x=drag.cam.x+dx;cam.y=drag.cam.y+dy;transform()}
+}
+board.onpointerup=()=>{const prev=drag;drag=null;if(prev&&!prev.moved)click(prev.t)}
+board.onpointercancel=()=>drag=null
+board.onpointerleave=()=>{if(!drag){hover=-1;render()}}
+board.onwheel=e=>{e.preventDefault();const r=board.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.0014),e.clientX-r.left,e.clientY-r.top)}
+board.onkeydown=e=>{if(e.key==='Enter')click(target(e))}
+
+ const pages=Math.ceil(model.items.length/limit)
+ $('#pages').hidden=!!m||pages<2
+ function turnPage(delta){
+  page=Math.max(0,Math.min(pages-1,page+delta));ins=0;chunk()
+  $('#page').textContent=(page+1)+' / '+pages
+  $('#earlier').disabled=page===0;$('#later').disabled=page===pages-1
+  update()
+ }
+ $('#earlier').onclick=()=>turnPage(-1)
+ $('#later').onclick=()=>turnPage(1)
+ const onKey=e=>{
+  if(e.key==='Escape'&&!side.hidden&&!e.isComposing){e.stopImmediatePropagation();closeSide()}
+ }
+ window.addEventListener('keydown',onKey,true)
+ let frame
+ const resize=new ResizeObserver(()=>{
+  if(board.clientWidth===worldW&&board.clientHeight===worldH)return
+  cancelAnimationFrame(frame)
+  frame=requestAnimationFrame(()=>{if(m)placeGoals();else{fit();render()}})
+ })
+ turnPage(0)
+ resize.observe(board)
+ return ()=>{window.removeEventListener('keydown',onKey,true);resize.disconnect();cancelAnimationFrame(frame);root.replaceChildren()}
+}
 
 // Time panorama. Store only turn membership, never copies of conversation text.
 const tfOrder=(a,b)=>a[0]-b[0]
@@ -850,6 +1467,205 @@ function TimeBoard({rows,g,byTurn,active,jump,cache}){
    h('div',{key:reading,style:{overflow:'auto',overscrollBehavior:'contain',padding:'8px 22px 28px',lineHeight:1.85,whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:14}},
     h('strong',null,rows[reading].q),h('hr',{style:{border:0,borderTop:'1px solid '+palette.border,margin:'18px 0'}}),rows[reading].full||'暂无回答')))
 }
+
+// Personal excerpts: anchor DOM ranges without modifying DSH's message tree.
+// Occurrences remain independent even when their highlighted ranges coincide.
+const excerptHost='[data-slot="main.conversation"],[data-slot="conversation.view"],[data-slot="conversation"]'
+const excerptBlock='[data-chat-flow-kind]'
+function excerptPoint(node){
+ const element=node?.nodeType===1?node:node?.parentElement
+ const block=element?.closest(excerptBlock)
+ if(!block?.closest(excerptHost)||element.closest('button,textarea,input,[contenteditable=true],.tf2'))return null
+ return block
+}
+function excerptKey(el){
+ return el.dataset.chatFlowKey||el.dataset.chatNodeKey||el.dataset.chatAnchorKey||''
+}
+function captureExcerpt(){
+ const selection=window.getSelection()
+ if(!selection?.rangeCount||selection.isCollapsed)return
+ const r=selection.getRangeAt(0)
+ const el=excerptPoint(r.startContainer)
+ if(!el||el!==excerptPoint(r.endContainer)||!excerptKey(el))return
+ const text=r.toString()
+ if(!text.trim())return
+ const prefix=document.createRange()
+ prefix.selectNodeContents(el);prefix.setEnd(r.startContainer,r.startOffset)
+ const offset=prefix.toString().length
+ const rects=Array.from(r.getClientRects()).filter(x=>x.width&&x.height)
+ const rect=rects[0]
+ if(!rect||rect.bottom<0||rect.top>innerHeight)return
+ const turn=Number(el.dataset.chatTurn)||0
+ return {key:excerptKey(el),turn,offset,text,quote:selection.toString().trim()||text.trim(),
+  role:['user','steering'].includes(el.dataset.chatFlowKind)?'我':'AI',
+  x:Math.min(innerWidth-180,Math.max(6,rect.left+rect.width/2-80)),
+  y:rect.top>54?rect.top-46:Math.min(innerHeight-42,rects.at(-1).bottom+6)}
+}
+function excerptRange(el,item){
+ if(!el)return
+ const content=el.textContent
+ let start=item.offset
+ if(!content.startsWith(item.text,start)){
+  start=content.indexOf(item.text)
+  if(start<0||start!==content.lastIndexOf(item.text))return
+ }
+ const end=start+item.text.length,walk=document.createTreeWalker(el,NodeFilter.SHOW_TEXT)
+ let offset=0,r
+ for(let node=walk.nextNode();node;node=walk.nextNode()){
+  const next=offset+node.length
+  if(!r&&start<next){
+   r=document.createRange()
+   r.setStart(node,start-offset)
+  }
+  if(r&&end<=next){r.setEnd(node,end-offset);return r}
+  offset=next
+ }
+}
+function useExcerpts(id,mode,setMode){
+ const key='thoughtflow:excerpts:v1:'+id
+ const [items,setItems]=useState(()=>{
+  try{
+   const stored=JSON.parse(localStorage.getItem(key)||'[]')
+   return Array.isArray(stored)?stored.filter(x=>x&&typeof x.text==='string'&&x.text&&typeof x.quote==='string'&&typeof x.key==='string'&&typeof x.note==='string'&&Number.isInteger(x.turn)&&Number.isInteger(x.offset)):[]
+  }catch{return []}
+ })
+ const [selection,setSelection]=useState(null),[draft,edit]=useState(null)
+ const [hint,message]=useState(''),[removed,undo]=useState(null)
+ const [target,choose]=useState(null),timer=useRef(null),panel=useRef(null)
+ const closeDraft=()=>{edit(null);choose(null)}
+ const say=t=>{clearTimeout(timer.current);message(t);timer.current=setTimeout(()=>message(''),3400)}
+ function persist(next){
+  try{localStorage.setItem(key,JSON.stringify(next))}
+  catch{say('本地保存失败，请检查可用空间或浏览器权限');return false}
+  setItems(next);return true
+ }
+ const ordered=items.slice().sort((a,b)=>a.turn-b.turn||(a.role===b.role?a.offset-b.offset:a.role==='我'?-1:1))
+ useEffect(()=>{
+  let frame=0,down=false
+  const update=()=>{
+   cancelAnimationFrame(frame)
+   frame=requestAnimationFrame(()=>{if(!down)setSelection(mode===2?null:captureExcerpt()||null)})
+  }
+  const press=e=>{
+   if(e.target.closest?.('[data-tf-selection]'))return
+   down=true;setSelection(null)
+  }
+  const release=()=>{down=false;update()}
+  const hide=()=>setSelection(null)
+  document.addEventListener('selectionchange',update)
+  document.addEventListener('pointerdown',press,true)
+  document.addEventListener('pointerup',release,true)
+  document.addEventListener('pointercancel',release,true)
+  document.addEventListener('scroll',hide,true)
+  window.addEventListener('resize',hide)
+  return ()=>{
+   cancelAnimationFrame(frame)
+   document.removeEventListener('selectionchange',update)
+   document.removeEventListener('pointerdown',press,true)
+   document.removeEventListener('pointerup',release,true)
+   document.removeEventListener('pointercancel',release,true)
+   document.removeEventListener('scroll',hide,true)
+   window.removeEventListener('resize',hide)
+  }
+ },[mode])
+ useEffect(()=>()=>clearTimeout(timer.current),[])
+ useEffect(()=>{
+  if(!CSS.highlights||typeof Highlight==='undefined'||!items.length)return
+  let frame=0
+  const byKey=new Map()
+  for(const item of items){
+   if(!byKey.has(item.key))byKey.set(item.key,[])
+   byKey.get(item.key).push(item)
+  }
+  const refresh=()=>{
+   frame=0
+   const light=new Highlight(),strong=new Highlight()
+   for(const block of document.querySelectorAll(excerptBlock)){
+    if(!block.closest(excerptHost))continue
+    for(const item of byKey.get(excerptKey(block))||[]){
+     const range=excerptRange(block,item)
+     if(range)(target===item.id?strong:light).add(range)
+    }
+   }
+   CSS.highlights.set('tf-excerpt',light);CSS.highlights.set('tf-selected',strong)
+  }
+  refresh()
+  const watcher=new MutationObserver(records=>{
+   if(!frame&&records.some(r=>!(r.target.parentElement?.closest('.tf2')||r.target.closest?.('.tf2'))))frame=requestAnimationFrame(refresh)
+  })
+  watcher.observe(document.body,{subtree:true,childList:true,characterData:true})
+  return ()=>{watcher.disconnect();cancelAnimationFrame(frame);CSS.highlights.delete('tf-excerpt');CSS.highlights.delete('tf-selected')}
+ },[items,target])
+ useEffect(()=>{
+  if(mode!==3)return
+  const el=panel.current?.querySelector('[data-editing], [data-recent]')
+  if(el)el.scrollIntoView({block:'nearest'})
+ },[mode,draft?.id,items])
+ function add(withNote){
+  const {x,y,...picked}=selection
+  const item={...picked,id:crypto.randomUUID(),note:''}
+  if(withNote&&draft){say('请先保存或取消上一条想法');setMode(3);return}
+  if(!withNote&&!persist([...items,item]))return
+  window.getSelection()?.removeAllRanges();setSelection(null);undo(null)
+  if(withNote){edit(item);choose(null);setMode(3)}
+  else{choose(item.id);say('已加入摘录')}
+ }
+ function locate(item){
+  const el=Array.from(document.querySelectorAll(excerptBlock)).find(n=>n.closest(excerptHost)&&excerptKey(n)===item.key)
+  const r=excerptRange(el,item)
+  if(!r){say('未找到这段原文，请先加载对应消息');return}
+  choose(item.id)
+  const host=scrollHost(el)
+  if(host){
+   const box=host.getBoundingClientRect(),where=r.getBoundingClientRect()
+   host.scrollBy({top:where.top-box.top-host.clientHeight*.35,behavior:'smooth'})
+  }else el.scrollIntoView({block:'center'})
+ }
+ const btn=(name,handler,props={})=>h('button',{type:'button',className:'tf-action',onClick:handler,...props},name)
+ function card(item,editing=false){
+  const existing=items.some(x=>x.id===item.id)
+  return h('article',{key:item.id,'data-tf-excerpt':'','data-editing':editing?'':undefined,'data-recent':!editing&&target===item.id?'':undefined,
+   style:{borderBottom:'1px solid '+palette.border,padding:'12px 3px',overflowWrap:'anywhere'}},
+   h('div',{style:{color:palette.muted,fontSize:12,display:'flex',alignItems:'center',gap:8}},
+    (item.turn?'第 '+item.turn+' 轮 · ':'')+item.role,
+    h('span',{style:{flex:1}}),
+    !editing&&btn('×',()=>{if(persist(items.filter(x=>x.id!==item.id))){undo(item);choose(null)}},{'aria-label':'移除摘录',title:'移除这条摘录及想法'})),
+   h('div',{style:{fontSize:14,lineHeight:1.65,whiteSpace:'pre-wrap',userSelect:'text',marginBottom:6}},item.quote),
+   editing?h('div',null,
+    h('textarea',{'aria-label':'我的想法',placeholder:'写下你的想法…',autoFocus:true,rows:4,value:item.note,
+     style:{width:'100%',resize:'vertical',font:'inherit',color:palette.fg,background:palette.bg,border:'1px solid '+palette.border,borderRadius:6,padding:8},
+     onChange:e=>edit({...item,note:e.target.value})}),
+    h('div',{style:{display:'flex',justifyContent:'flex-end',gap:6}},btn('取消',closeDraft),btn('保存',()=>{
+     const updated={...item,note:item.note.trim()}
+     if(persist(existing?items.map(x=>x.id===item.id?updated:x):[...items,updated])){
+      edit(null);choose(item.id);say('已保存')
+     }
+    },{style:{background:palette.fg,color:palette.bg}}))):
+   h('div',null,item.note&&h('div',{style:{borderLeft:'2px solid '+palette.border,padding:'4px 9px',marginBlock:8,whiteSpace:'pre-wrap',background:palette.hover}},item.note),
+    h('div',{style:{display:'flex',justifyContent:'space-between',fontSize:12,color:palette.muted}},
+     btn(item.note?'编辑想法':'写想法',()=>{if(draft){say('请先保存或取消正在编辑的想法');return}choose(null);edit(item)}),
+     btn('回到原文 ↗',()=>locate(item)))))
+ }
+ const toolbar=selection&&mode!==2&&h('div',{className:'tf2','data-tf-selection':'',style:{zIndex:10000,top:selection.y,left:selection.x,
+  display:'flex',padding:3,gap:4,background:palette.bg,border:'1px solid '+palette.border,borderRadius:8,boxShadow:'0 3px 14px #0002'},
+  onMouseDown:e=>e.preventDefault()},btn('划线',()=>add(false)),btn('写想法',()=>add(true)))
+ const overlay=h('div',{style:{display:'contents'}},h('style',null,css+'::highlight(tf-excerpt){background-color:rgba(239,194,46,.35)}::highlight(tf-selected){background-color:rgba(239,184,18,.62)}'),
+  toolbar,hint&&h('div',{className:'tf2',role:'status',style:{left:'50%',bottom:64,transform:'translateX(-50%)',background:palette.fg,color:palette.bg,borderRadius:7,padding:'7px 14px',zIndex:10001,pointerEvents:'none'}},hint))
+ function sidebar(style,ref){
+  return h('section',{className:'tf2',ref,'aria-label':'会话摘录',style:{...style,...excerptStyle()}},
+   h('div',{className:'tf-bar',style:{borderBottom:'1px solid '+palette.border}},
+    btn('地图',()=>setMode(1)),h('strong',null,'摘录 '+items.length),h('span',{style:{flex:1}}),btn('×',()=>setMode(0),{'aria-label':'收起摘录'})),
+   h('div',{ref:panel,style:{flex:1,overflow:'auto',overscrollBehavior:'contain',padding:'0 14px 16px'}},
+    draft&&card(draft,true),!items.length&&!draft&&h('div',{style:{paddingBlock:24,color:palette.muted}},'选中对话文字，点击「划线」或「写想法」。'),
+    ...ordered.filter(x=>x.id!==draft?.id).map(x=>card(x))),
+   h('div',{style:{borderTop:'1px solid '+palette.border,padding:'9px 14px',fontSize:12,color:palette.muted}},
+    removed?h('div',null,'已移除一条摘录',btn('撤销',()=>{if(persist([...items,removed]))undo(null)})):'仅保存在本机 · 当前会话'))
+ }
+ return {overlay,sidebar,count:items.length,draft,open:()=>setMode(3)}
+}
+function excerptStyle(){
+ return {display:'flex',flexDirection:'column',background:palette.bg,overflow:'hidden',borderRadius:12,boxShadow:'0 6px 30px #0001',border:'1px solid '+palette.border}
+}
 // Rail units are a read-only projection. A follow-up does not need another dot.
 function discussions(rows,g){
  const parts=rows.map(()=>[]),units=[],owner=[]
@@ -939,7 +1755,7 @@ function railTree(units,height){
  }
  return {step,xy,paths,end}
 }
-function Rail({box,g,rows,active,jump,pick,expand,view,landing}){
+function Rail({box,g,rows,active,jump,pick,expand,clips,view,landing}){
  const {units,owner}=useMemo(()=>discussions(rows,g),[rows,g])
  const current=owner[g[active].turn]
  const rail=useRef(null),drag=useRef(null),single=useRef(),delay=useRef(),host=useRef(null)
@@ -1040,6 +1856,8 @@ function Rail({box,g,rows,active,jump,pick,expand,view,landing}){
  const extra=trackCss+'.tf2 .tf-target:hover,.tf2 .tf-target[aria-current=true]{background:transparent}.tf2 .tf-target:hover{background:color-mix(in srgb,currentColor 9%,transparent)}.tf2 .tf-target{transition:background 100ms}.tf2 .tf-tip{animation:tfRise .14s ease-out}.tf2 .tf-tip button{width:100%;padding:5px 6px;font-size:12px}@keyframes tfRise{from{opacity:0;transform:translateX(4px)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){.tf2 .tf-tip{animation:none}}'
  return h('div',{className:'tf2',style:{right:box.right+28,height,top:box.top+26+(box.height-26-height)/2,width:56}},
   h('style',null,css+extra),
+  h('button',{'aria-label':'查看摘录',title:'摘录 · '+clips.count,style:{position:'absolute',right:26,top:-26,width:23,height:23,display:'grid',placeItems:'center'},onClick:clips.open},
+   h('svg',{width:16,height:16,viewBox:'0 0 18 18'},h('path',{d:'M4 3Q4 2 5 2H13Q14 2 14 3V16L9 12.5 4 16Z',stroke:'currentColor',strokeWidth:1.25,fill:clips.count?'currentColor':'none'}))),
   h('button',{'aria-label':'展开思维图',title:'展开思维图',style:{position:'absolute',right:0,top:-26,width:23,height:23,display:'grid',placeItems:'center',opacity:.75},onClick:expand},
    h('svg',{width:16,height:16,viewBox:'0 0 16 16'},h('rect',{x:1.5,y:2.5,width:13,height:11,rx:2,stroke:'currentColor',fill:'none'}),h('path',{d:'M10 3v10',stroke:'currentColor'}))),
   h('div',{ref:rail,'data-tf-rail':'','data-drag':grabbing?'':undefined,style:{position:'relative',height,touchAction:'none',userSelect:'none',cursor:grabbing?'grabbing':'default'},onPointerDown:pointerDown,onPointerMove:pointerMove,onPointerUp:finish,onPointerCancel:finish,onLostPointerCapture:finish,onPointerLeave:leave},
