@@ -1,10 +1,16 @@
 # 思流 · ThoughtFlow
 
-[中文](#中文) · [English](#english) · 0.5.0-alpha.1
+[中文](#中文) · [English](#english) · 0.6.0-alpha.1
 
 ## 中文
 
 思流在 DeepSeek Harness（DSH）对话右侧显示一张可以点击的地图。比如你在讨论产品方案时顺便问了一个技术问题，几十轮之后，可以从地图找到那段讨论，直接跳回原文。
+
+### 0.6.0-alpha.1 更新 · 全景图与 DSH 兼容性
+
+- 修复部分新版 DSH 已有对话却不显示地图的问题，同时保留旧版会话读取方式。
+- 在 **话题 → 全景** 中，黑色节点的数字表示对应的起始轮次，空心节点表示分支。悬停可突出相邻讨论，缩小后优先显示话题名称。
+- 在话题和目标全景中搜索当前图，点击节点查看原文。宽屏在左侧显示详情，窄屏在底部显示。长回答可展开阅读。
 
 ### 0.5.0-alpha.1 更新 · 会话摘录与聚类全景
 
@@ -66,6 +72,12 @@ https://github.com/Elsahey/Thoughtflow.git
 ## English
 
 ThoughtFlow adds a clickable conversation map to the right side of DeepSeek Harness (DSH). If a side question came up during a long planning session, use the map to find that discussion and jump back to the original message.
+
+### 0.6.0-alpha.1 update · Panorama and DSH compatibility
+
+- Fixed missing maps on newer DSH versions while retaining support for the older conversation format.
+- In **话题 → 全景** (Topics → Panorama), dark nodes show the starting turn number and outlined nodes mark branches. Hover to bring related discussions into focus. Zoom out to prioritize topic names.
+- Search the current map in Topics or Goals. Select a node to read the original exchange on the left, or below the map on narrow screens. Expand long replies to read the remaining text.
 
 ### 0.5.0-alpha.1 update · Excerpts and cluster maps
 

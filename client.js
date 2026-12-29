@@ -41,11 +41,18 @@ function title(q){
 }
 function fromSnapshot(s){
  const arr=[]
- for(const n of s?.nodes||[]){
-  if(n.kind==='user'||n.kind==='steering'){
+ // DSH now exposes ordered chat view nodes. Older hosts only provide legacy rows.
+ const keyed=s?.order&&typeof s.nodes?.get==='function'
+ const list=keyed?s.order.map(key=>s.nodes.get(key)):s?.legacy?.nodes||s?.nodes||[]
+ for(const entry of list){
+  if(!entry)continue
+  const n=keyed?entry.data:entry
+  if(!n)continue
+  const kind=entry.kind
+  if(kind==='user'||kind==='steering'){
    const q=(n.content||[]).filter(b=>b.type==='text').map(b=>b.text).join(' ').trim()
    if(q)arr.push({q,a:'',full:''})
-  }else if(n.kind==='assistant'&&arr.length){
+  }else if((kind==='assistant'||kind==='assistant-step')&&arr.length){
    for(const b of n.blocks||[])if(b.kind==='text'){const row=arr.at(-1);row.full+=(row.full?'\n\n':'')+b.text;row.a=row.full.slice(0,1600)}
   }
  }
@@ -467,7 +474,7 @@ function Flow({face,session,id}){
  const parse=useMemo(fragments,[face]),scroller=useRef(null),follow=useRef(true),landing=useRef(null)
  const sub=useMemo(()=>cb=>face.subscribe(cb),[face])
  const snap=useSyncExternalStore(sub,()=>face.getSnapshot())
- const rows=useMemo(()=>parse(fromSnapshot(snap?.legacy)),[snap?.legacy?.nodes,parse])
+ const rows=useMemo(()=>parse(fromSnapshot(snap)),[snap,parse])
  const ui=useControls(id,rows)
  const nodes=useMemo(()=>network(rows,ui.patch),[rows,ui.patch])
  const g=useMemo(()=>project(nodes,ui.view,ui.semantic),[nodes,ui.view,ui.semantic])
@@ -820,7 +827,7 @@ function SemanticBoard({rows,nodes,view,patch,cache,byTurn,jump}){
  return h('div',{ref:host,'data-tf-atlas':view,style:{display:'flex',position:'relative',minHeight:0,flex:1}})
 }
 function mountAtlas(root,view,model,recent){
- root.innerHTML="<style>\n*{box-sizing:border-box}:host{color-scheme:light;margin:0;--paper:#fafafa;--ink:#202020;--mut:#666666;--border:#dedede;--accent:#222222;color:var(--ink);background:var(--paper);font:14px/1.6 \"Segoe UI\",\"Microsoft YaHei\",sans-serif;overflow:hidden}button,select{background:none;border:none;color:inherit;font:inherit;padding:6px 10px;cursor:pointer}button:hover,select:hover{background:#11111109}button,svg{display:block}button:disabled{opacity:.5}header,footer,.row,nav,.lens{display:flex;align-items:center}header{height:62px;border-bottom:1px solid var(--border);padding:0 24px;gap:16px}header strong{font-size:16px;letter-spacing:2px}header select{max-width:34vw;font-weight:500}nav{height:100%;gap:18px;margin-left:auto}nav button{color:var(--mut);height:100%;padding:0 6px;border-bottom:2px solid transparent}nav button[aria-pressed=true]{border-color:currentColor;color:var(--ink);font-weight:bold}\n.div{height:18px;width:1px;background:var(--border)}.sp{flex:1}main{height:calc(100dvh - 140px);position:relative;overflow:hidden}#board{width:100%;height:100%;cursor:grab;user-select:none;touch-action:none}#board:active{cursor:grabbing}\n#board text{font-family:inherit;fill:var(--ink);pointer-events:none}#board .label{font-size:15px;text-anchor:middle;paint-order:stroke;stroke-width:4px;stroke-linejoin:round}#board [data-node],#board [data-g],#board [data-edge]{cursor:pointer;outline:none}#board [data-node] text,#board [data-g] text{pointer-events:all}\n#board [data-node]:focus-visible circle,#board [data-node]:hover circle{stroke:#fff;stroke-width:3}\n#board .title{paint-order:stroke;stroke:#fafafa;stroke-width:5px;font-size:22px;font-family:\"Songti SC\",\"SimSun\",serif;font-weight:700;letter-spacing:2px}\n#board .seq{font:italic 17px Georgia;fill:#777777}\n#board .note{font-size:12px;fill:var(--mut)}\n#board [data-edge]:hover path:last-child{stroke:var(--accent);stroke-width:2.3}\n#info{position:absolute;top:22px;left:30px;pointer-events:none}#info b{font-size:14px;font-weight:600}small,.sub{font-size:12px;color:var(--mut)}.lens{position:absolute;bottom:16px;right:24px;background:var(--paper);gap:5px}.lens button{padding:5px 9px;font-size:15px}\n#legend{position:absolute;bottom:20px;left:30px;display:flex;align-items:center;gap:18px;font-size:12px;color:var(--mut);pointer-events:none}#legend span{display:flex;align-items:center;gap:7px}i.stroke{width:27px;border-top:2px solid #222222}i.faint{border-top:1px dashed #737373}\n.toggle{font-size:13px;display:flex;align-items:center;gap:6px;white-space:nowrap}input{accent-color:#222222}footer{height:78px;border-top:1px solid var(--border);gap:14px;padding:0 28px;background:#ffffff78}footer b{font-weight:600;color:var(--accent);font-size:13px;white-space:nowrap}#question{text-align:left;font-size:16px;font-weight:550;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}#source{white-space:nowrap}.arrow{font:23px Georgia}\naside{background:#ffffff;position:absolute;top:12px;right:12px;bottom:12px;width:min(355px,94%);border:1px solid var(--border);box-shadow:0 12px 32px #1010100d;overflow:auto;padding:20px 23px;scrollbar-width:thin}h2{font-size:21px;line-height:1.5;margin:18px 0 12px}p{line-height:1.8}hr{border:0;border-bottom:1px solid var(--border);margin:19px 0}aside button{text-align:left}aside button.pick{padding:6px 0;text-decoration:underline;text-underline-offset:5px;text-decoration-color:#adadad;font-size:13px;margin-right:14px}.turn{margin:16px 0}.turn b{display:block;margin:4px 0}.turn div{font-size:13px;color:var(--mut)}.accent{color:var(--accent)}\n@media(max-width:800px){header{height:94px;flex-wrap:wrap;gap:3px;padding:6px 14px}header select{max-width:68vw}nav{height:36px;margin-left:0;order:4;width:48%}.toggle{margin-left:auto;order:5}header .div,#legend,#source{display:none}#info{top:10px;left:14px}main{height:calc(100dvh - 166px)}footer{height:72px;gap:4px;padding:0 10px}footer b{display:none}#question{font-size:13px;white-space:normal;max-height:60px;padding:0 4px}.lens{right:8px;bottom:4px}aside{bottom:4px;top:auto;max-height:66%;width:calc(100% - 24px)}}\n[hidden]{display:none!important}#board [data-proof],#board [data-aim]{cursor:pointer}#goalActions{gap:10px;font-size:13px;white-space:nowrap}button.dark{background:#222;color:white;border-radius:5px;font-size:13px}#title{width:100%;padding:10px;font:inherit;border:1px solid #bbb;background:white}label.choice{display:flex;align-items:baseline;gap:5px;padding:6px;font-size:13px}label.choice:hover{background:#eee}#goalBar{font-size:13px}#goalBar button{text-decoration:underline;text-underline-offset:4px}input{accent-color:#222}\n@media(max-width:800px){#goalActions{order:6;font-size:12px}#goalBar small{display:none}#goalBar button{font-size:12px;padding:5px}#goalActions button{font-size:12px;padding:4px}nav{width:auto;margin-right:auto}#goalBar b{display:none}}\n\n:host{display:flex;flex-direction:column;position:relative;min-height:0;border-top:1px solid #ddd}\nmain{height:auto;min-height:0;flex:1}footer{height:54px;min-height:42px;padding:0 18px}\n#controls{position:absolute;right:18px;top:12px;z-index:1;background:var(--paper);gap:8px}\n#info{top:12px;left:18px}#goalActions{order:0}aside{z-index:3;overflow-wrap:anywhere}\n#legend{bottom:12px;left:18px}.lens{bottom:8px;right:18px}\nbutton.locate{padding:2px 4px;margin-left:10px;font-size:12px;text-decoration:underline}\n#pages{font-size:12px}#pages button{padding:3px 7px}\n#question{font-size:14px}button.pick{overflow-wrap:anywhere}\n</style><main><div class=\"row\" id=\"controls\"><div id=\"pages\" class=\"row\"><button id=\"earlier\">上一页</button><span id=\"page\"></span><button id=\"later\">下一页</button></div><label class=\"toggle\"><input type=\"checkbox\" id=\"all\">全部连线</label><div class=\"row\" id=\"goalActions\" hidden><label><input type=\"checkbox\" id=\"proven\">仅看明确目标</label><button class=\"dark\" id=\"create\">＋ 补充目标</button></div></div><div id=\"info\"></div><svg id=\"board\" aria-label=\"会话聚类图\"></svg>\n<div id=\"legend\"><span>● 讨论</span><span><i class=\"stroke\"></i>关键联系</span><span><i class=\"stroke faint\"></i>悬停看更多</span></div><div class=\"lens\"><button id=\"minus\" aria-label=\"缩小\">−</button><small id=\"zoom\"></small><button id=\"plus\" aria-label=\"放大\">+</button><div class=\"div\"></div><button id=\"reset\" style=\"font-size:13px\">复位</button></div>\n<aside hidden></aside></main>\n<footer id=\"topicBar\"><b>值得记录</b><small id=\"counter\"></small><button id=\"question\"></button><small id=\"source\"></small><div class=\"sp\"></div><button class=\"arrow\" id=\"prev\" aria-label=\"上一条\">‹</button><button class=\"arrow\" id=\"next\" aria-label=\"下一条\">›</button></footer><footer id=\"goalBar\" hidden><b>目标校对</b><small>修改仅在本次浏览有效</small><div class=\"sp\"></div><button id=\"unused\"></button><button id=\"restore\">恢复已排除</button></footer>\n"
+root.innerHTML="<style>\n*{box-sizing:border-box}:host{color-scheme:light;margin:0;--paper:#fafafa;--ink:#202020;--mut:#666666;--border:#dedede;--accent:#222222;color:var(--ink);background:var(--paper);font:14px/1.6 \"Segoe UI\",\"Microsoft YaHei\",sans-serif;overflow:hidden}button,select{background:none;border:none;color:inherit;font:inherit;padding:6px 10px;cursor:pointer}button:hover,select:hover{background:#11111109}button,svg{display:block}button:disabled{opacity:.5}header,footer,.row,nav,.lens{display:flex;align-items:center}header{height:62px;border-bottom:1px solid var(--border);padding:0 24px;gap:16px}header strong{font-size:16px;letter-spacing:2px}header select{max-width:34vw;font-weight:500}nav{height:100%;gap:18px;margin-left:auto}nav button{color:var(--mut);height:100%;padding:0 6px;border-bottom:2px solid transparent}nav button[aria-pressed=true]{border-color:currentColor;color:var(--ink);font-weight:bold}\n.div{height:18px;width:1px;background:var(--border)}.sp{flex:1}main{height:calc(100dvh - 140px);position:relative;overflow:hidden}#board{width:100%;height:100%;cursor:grab;user-select:none;touch-action:none}#board:active{cursor:grabbing}\n#board text{font-family:inherit;fill:var(--ink);pointer-events:none}#board .label{font-size:15px;text-anchor:middle;paint-order:stroke;stroke-width:4px;stroke-linejoin:round}#board [data-node],#board [data-g],#board [data-edge]{cursor:pointer;outline:none}#board [data-node] text,#board [data-g] text{pointer-events:all}\n#board [data-node]:focus-visible circle,#board [data-node]:hover circle{stroke:#fff;stroke-width:3}\n#board .title{paint-order:stroke;stroke:#fafafa;stroke-width:5px;font-size:22px;font-family:\"Songti SC\",\"SimSun\",serif;font-weight:700;letter-spacing:2px}\n#board .seq{font:italic 17px Georgia;fill:#777777}\n#board .note{font-size:12px;fill:var(--mut)}\n#board [data-edge]:hover path:last-child{stroke:var(--accent);stroke-width:2.3}\n#info{position:absolute;top:22px;left:30px;pointer-events:none}#info b{font-size:14px;font-weight:600}small,.sub{font-size:12px;color:var(--mut)}.lens{position:absolute;bottom:16px;right:24px;background:var(--paper);gap:5px}.lens button{padding:5px 9px;font-size:15px}\n#legend{position:absolute;bottom:20px;left:30px;display:flex;align-items:center;gap:18px;font-size:12px;color:var(--mut);pointer-events:none}#legend span{display:flex;align-items:center;gap:7px}i.stroke{width:27px;border-top:2px solid #222222}i.faint{border-top:1px dashed #737373}\n.toggle{font-size:13px;display:flex;align-items:center;gap:6px;white-space:nowrap}input{accent-color:#222222}footer{height:78px;border-top:1px solid var(--border);gap:14px;padding:0 28px;background:#ffffff78}footer b{font-weight:600;color:var(--accent);font-size:13px;white-space:nowrap}#question{text-align:left;font-size:16px;font-weight:550;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}#source{white-space:nowrap}.arrow{font:23px Georgia}\naside{background:#ffffff;position:absolute;top:12px;right:12px;bottom:12px;width:min(355px,94%);border:1px solid var(--border);box-shadow:0 12px 32px #1010100d;overflow:auto;padding:20px 23px;scrollbar-width:thin}h2{font-size:21px;line-height:1.5;margin:18px 0 12px}p{line-height:1.8}hr{border:0;border-bottom:1px solid var(--border);margin:19px 0}aside button{text-align:left}aside button.pick{padding:6px 0;text-decoration:underline;text-underline-offset:5px;text-decoration-color:#adadad;font-size:13px;margin-right:14px}.turn{margin:16px 0}.turn b{display:block;margin:4px 0}.turn div{font-size:13px;color:var(--mut)}.accent{color:var(--accent)}\n@media(max-width:800px){header{height:94px;flex-wrap:wrap;gap:3px;padding:6px 14px}header select{max-width:68vw}nav{height:36px;margin-left:0;order:4;width:48%}.toggle{margin-left:auto;order:5}header .div,#legend,#source{display:none}#info{top:10px;left:14px}main{height:calc(100dvh - 166px)}footer{height:72px;gap:4px;padding:0 10px}footer b{display:none}#question{font-size:13px;white-space:normal;max-height:60px;padding:0 4px}.lens{right:8px;bottom:4px}aside{bottom:4px;top:auto;max-height:66%;width:calc(100% - 24px)}}\n[hidden]{display:none!important}#board [data-proof],#board [data-aim]{cursor:pointer}#goalActions{gap:10px;font-size:13px;white-space:nowrap}button.dark{background:#222;color:white;border-radius:5px;font-size:13px}#title{width:100%;padding:10px;font:inherit;border:1px solid #bbb;background:white}label.choice{display:flex;align-items:baseline;gap:5px;padding:6px;font-size:13px}label.choice:hover{background:#eee}#goalBar{font-size:13px}#goalBar button{text-decoration:underline;text-underline-offset:4px}input{accent-color:#222}\n@media(max-width:800px){#goalActions{order:6;font-size:12px}#goalBar small{display:none}#goalBar button{font-size:12px;padding:5px}#goalActions button{font-size:12px;padding:4px}nav{width:auto;margin-right:auto}#goalBar b{display:none}}\n\n:host{display:flex;flex-direction:column;position:relative;min-height:0;border-top:1px solid #ddd}\nmain{height:auto;min-height:0;flex:1}footer{height:54px;min-height:42px;padding:0 18px}\n#controls{position:absolute;right:18px;top:12px;z-index:1;background:var(--paper);gap:8px}\n#info{top:12px;left:18px}#goalActions{order:0}aside{z-index:3;overflow-wrap:anywhere}\n#legend{bottom:12px;left:18px}.lens{bottom:8px;right:18px}\nbutton.locate{padding:2px 4px;margin-left:10px;font-size:12px;text-decoration:underline}\n#pages{font-size:12px}#pages button{padding:3px 7px}\n#question{font-size:14px}button.pick{overflow-wrap:anywhere}\n\n:host{--paper:#fff;--accent:#356977;--border:#e5e7e8;--ink:#212427;--mut:#686e72;font-family:inherit}\nmain{display:flex;container-type:inline-size}\n#mapArea{flex:1;min-width:0;position:relative;overflow:hidden;container-type:inline-size}\naside{position:relative;inset:auto;width:clamp(310px,28%,398px);max-height:none;border:0;border-right:1px solid var(--border);box-shadow:none;padding:0 20px 22px}\naside>.row:first-child{position:sticky;top:0;background:white;padding:10px 0;border-bottom:1px solid var(--border);z-index:1}\naside h2{font-weight:600;line-height:1.55;font-size:17px;letter-spacing:0}\naside .turn{border-top:1px solid var(--border);padding-top:12px;line-height:1.75}\n.turn b{font-size:14px;font-weight:500;background:#f6f7f7;padding:8px 10px;border-radius:4px}\n.turn div{color:var(--ink);white-space:pre-wrap}\n.turn summary,button.locate{cursor:pointer;color:var(--accent);font-size:12px}\n#board .title{font-family:inherit;font-size:16px;font-weight:600;letter-spacing:0;stroke:white;stroke-width:4px}\n#board .label{font-size:14px;stroke:white;stroke-width:4px}\n#board .index{fill:#fff;text-anchor:middle;font-size:10px;font-weight:600;pointer-events:none}\n#board .ring{fill:none;stroke:var(--accent);stroke-width:1.5;opacity:0}\n#board [data-node]:is(:hover,:focus-visible) circle{stroke:var(--accent);stroke-width:1.4}\n#board .hot .ring,#board [data-node]:focus-visible .ring{opacity:1}\n#board .hot .label,#board .hot .title{fill:var(--accent);font-weight:600}\n#board [data-edge] path:last-child,#board [data-link] path:last-child{fill:none;stroke:#989fa2;stroke-width:1.1}\n#board .bridge path:last-child{stroke:#464c4e;stroke-width:1.4}\n#board .extra path:last-child{stroke-dasharray:4 5}\n#board :is([data-link],[data-edge]):is(.hot,:hover) path:last-child{stroke:var(--accent);stroke-width:2}\n#board .off{opacity:0;pointer-events:none}\n#board .dim{opacity:.19}\n#board :is([data-link],[data-edge]).dim{opacity:.085}\n#board [data-zone].dim{opacity:.31}\n#board [data-zone]{pointer-events:none}\n#board [data-proof] text,#board [data-aim] text{pointer-events:all}\n@media(prefers-reduced-motion:no-preference){\n#plane>g,#plane>[data-zone],.ring,#plane path:last-child{transition:opacity .46s cubic-bezier(.22,1,.36,1),stroke .3s,stroke-width .3s}\n}\n#head{position:absolute;top:12px;left:18px;right:18px;display:flex;align-items:center;gap:12px;justify-content:space-between;pointer-events:none}\n#head #info,#head #controls{position:static}\n#head #controls,#find{pointer-events:auto}\n#find{display:flex;align-items:center;gap:6px;padding:3px 9px;border:1px solid var(--border);border-radius:6px;background:white;color:var(--mut)}\n#find input{background:none;color:var(--ink);font:inherit;font-size:13px;border:none;width:145px;padding:4px 0;outline:none}\n#find:focus-within{border-color:var(--accent)}\n#matches{font-size:12px;white-space:nowrap}\n.lens{border:1px solid var(--border);border-radius:6px;bottom:12px;gap:1px}\n#legend{background:#ffffffdb;padding:4px 0;gap:12px}\n#legend .stroke{width:19px}\n#question{font-size:14px;font-weight:500}\n@container(max-width:900px){#info small,#info br{display:none}#info{font-size:12px}#head{gap:6px;left:10px;right:10px}#find input{width:115px}#legend{gap:9px}}\n@container(max-width:735px){#info{display:none}#legend{display:none}#head #controls{font-size:12px;gap:4px}#head #controls button{padding:4px}}\n@container(max-width:550px){#head{flex-wrap:wrap}#head #controls{margin-left:auto}#find input{width:104px}}\n@container(max-width:840px){aside{position:absolute;inset:auto 0 0;width:100%;max-height:55%;border-top:1px solid var(--border);box-shadow:0 -6px 16px #00000006}}\n\n#board .label{font-size:var(--node-size,14px)}\n#board [data-g] text{font-size:var(--group-size,16px)}\n#board.far [data-node]:not(.single,:hover,:focus-visible) .label,#board.far .index{display:none}\n#board.far [data-node] .label{font-size:var(--readable);stroke-width:8px}\n#board.far [data-node] .ring{stroke-width:3px}\n#board.far [data-node] circle:last-of-type{stroke-width:2.5px}\n#board [data-node]:focus-visible{opacity:1}\n#board .hot[data-proof] text{fill:var(--accent)}\n@container(max-width:840px){aside:not([hidden])+#mapArea{height:45%}aside{height:55%}aside:not([hidden])+#mapArea #legend{display:none}}\n</style><main><aside hidden></aside><div id=\"mapArea\"><div id=\"head\"><div id=\"info\"></div><label id=\"find\"><input type=\"search\" id=\"search\" placeholder=\"搜索当前图…\" aria-label=\"搜索当前图\"><span id=\"matches\" role=\"status\"></span></label><div class=\"row\" id=\"controls\"><div id=\"pages\" class=\"row\"><button id=\"earlier\">上一页</button><span id=\"page\"></span><button id=\"later\">下一页</button></div><label class=\"toggle\"><input type=\"checkbox\" id=\"all\">全部连线</label><div class=\"row\" id=\"goalActions\" hidden><label><input type=\"checkbox\" id=\"proven\">仅看明确目标</label><button class=\"dark\" id=\"create\">＋ 补充目标</button></div></div></div><svg id=\"board\" aria-label=\"会话聚类图\"></svg>\n<div id=\"legend\"><span>● 核心轮次</span><span>○ 分支</span><span><i class=\"stroke\"></i>主要联系</span><span><i class=\"stroke faint\"></i>其他关联</span></div><div class=\"lens\"><button id=\"minus\" aria-label=\"缩小\">−</button><small id=\"zoom\"></small><button id=\"plus\" aria-label=\"放大\">+</button><div class=\"div\"></div><button id=\"reset\" style=\"font-size:13px\">复位</button></div>\n</div></main>\n<footer id=\"topicBar\"><b>值得记录</b><small id=\"counter\"></small><button id=\"question\"></button><small id=\"source\"></small><div class=\"sp\"></div><button class=\"arrow\" id=\"prev\" aria-label=\"上一条\">‹</button><button class=\"arrow\" id=\"next\" aria-label=\"下一条\">›</button></footer><footer id=\"goalBar\" hidden><b>目标校对</b><small>修改仅在本次浏览有效</small><div class=\"sp\"></div><button id=\"unused\"></button><button id=\"restore\">恢复已排除</button></footer>\n"
  let page=0
  const limit=36
  const data=[model],relations=[model.links]
@@ -832,7 +839,7 @@ function mountAtlas(root,view,model,recent){
   relations[0]=model.links.filter(([a,b])=>a>=start&&b>=start&&a<end&&b<end).map(([a,b,...rest])=>[a-start,b-start,...rest])
  }
  chunk()
-const $=q=>root.querySelector(q),board=$('#board'),side=$('aside'),colors=['#252525','#373737','#303030','#464646']
+const $=q=>root.querySelector(q),board=$('#board'),side=$('aside')
 let s=0,m=view==='goal'?1:0,ins=0,groups,points,edges,bridges,hover=-1,active=null,cam,ratio,drag,worldW,worldH
 const D=()=>data[s], dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)||.01
 const pair=(a,b)=>[points[a],points[b]]
@@ -863,9 +870,11 @@ function assemble(){
  for(const g of groups){
  const local=edges.filter(e=>!e.cross&&points[e.a].g===g.k)
  tree(local,g.members.map(p=>p.i)).forEach(e=>e.inner=true)
+ g.core=g.members.reduce((a,b)=>b.w>a.w?b:a)
  for(const p of g.members){
  p.bridge=edges.some(e=>e.bridge&&(e.a===p.i||e.b===p.i))
- p.r=Math.min(20,Math.round(6+p.w*.31))
+ p.hub=p===g.core||p.bridge&&p.w>=g.core.w*.85
+ p.r=p.hub?Math.min(21,Math.max(16,String(p.ts[0]).length*4+5)):Math.min(11,7+p.w*.24)
  }
  }
 }
@@ -941,7 +950,7 @@ function spread(){
 function fit(){
  const bs=groups.map(bounds),l=Math.min(...bs.map(b=>b.x-b.w)),r=Math.max(...bs.map(b=>b.x+b.w)),t=Math.min(...bs.map(b=>b.y-b.h)),b=Math.max(...bs.map(b=>b.y+b.h))
  worldW=board.clientWidth;worldH=board.clientHeight
- ratio=Math.max(.1,Math.min(1.55,(worldW-106)/(r-l),(worldH-154)/(b-t)))
+ ratio=Math.max(.1,Math.min(1.24,(worldW-106)/(r-l),(worldH-154)/(b-t)))
  cam={x:(worldW-(l+r)*ratio)/2,y:(worldH-(t+b)*ratio)/2,z:ratio}
 }
 function outline(g){
@@ -1007,7 +1016,7 @@ function placeGoals(){
  graphGoals.forEach((g,i)=>{g.x=564+dx[i%4];g.y=goalHeight*(i+.5)/total})
  proof.forEach((p,i)=>{p.x=270+Math.sin(i*.92)*23;p.y=(i+.5)*goalHeight/proof.length})
  worldW=board.clientWidth;worldH=board.clientHeight
- ratio=Math.max(.15,Math.min(1.4,(worldW-62)/950,(worldH-122)/goalHeight))
+ ratio=Math.max(.15,Math.min(1.2,(worldW-62)/950,(worldH-122)/goalHeight))
  cam={x:(worldW-950*ratio)/2,y:(worldH-goalHeight*ratio)/2,z:ratio}
  $('#info').innerHTML='<b>想达成什么　/　'+graphGoals.length+' 项</b><br><small>由左侧提问查看依据，点右侧目标确认或修正</small>'
  const unused=D().turns.map((_,i)=>i+1).filter(n=>!seen.has(n))
@@ -1018,39 +1027,40 @@ function placeGoals(){
 }
 function cleanLabel(q){return atlasShort(title(q)||q,14)}
 function goalDraw(){
- const a=active?.aim,turn=active?.turn,link=hover>=0?hover:null
  let l='',tags=''
+
  for(const p of proof){
- const related=link!=null?p.n===link:turn?p.n===turn:a!=null?p.targets.some(g=>g.i===a):true
+
  const label=cleanLabel(D().turns[p.n-1][0])
  for(const g of p.targets){
- const bold=link!=null?p.n===link:turn?turn===p.n:a===g.i
- const grey=!bold&&(link!=null||turn||a!=null)
+
+
  const tentative=g.state==='待确认'
  const path='M'+p.x+' '+p.y+' C'+(p.x+135)+' '+p.y+' '+(g.x-155)+' '+g.y+' '+(g.x-26)+' '+g.y
- l+='<g data-aim="'+g.i+'" style="cursor:pointer"><path d="'+path+'" fill="none" stroke="transparent" stroke-width="10"/><path d="'+path+'" fill="none" stroke="'+(grey?'#e6e6e6':bold?'#111':'#939393')+'" stroke-width="'+(bold?2.2:1.15)+'" '+(tentative?'stroke-dasharray="5 5"':'')+'/></g>'
+ l+='<g data-aim="'+g.i+'" data-link="'+p.n+'" style="cursor:pointer"><path d="'+path+'" fill="none" stroke="transparent" stroke-width="10"/><path d="'+path+'" fill="none" '+(tentative?'stroke-dasharray="5 5"':'')+'/></g>'
  }
- tags+='<g role="button" tabindex="0" data-proof="'+p.n+'" transform="translate('+p.x+' '+p.y+')" opacity="'+(related?1:.32)+'"><title>'+esc(label)+'</title><rect x="-258" y="-21" width="270" height="42" fill="transparent"/><text x="-245" y="5" class="note">'+String(p.n).padStart(2,'0')+'</text><text text-anchor="end" x="-24" y="5" style="font-size:14px">'+esc(label)+'</text><circle r="'+(p.targets.length>1?7:4.5)+'" fill="#262626"/></g>'
+ tags+='<g role="button" tabindex="0" data-proof="'+p.n+'" transform="translate('+p.x+' '+p.y+')"><title>'+esc(label)+'</title><rect x="-258" y="-21" width="270" height="42" fill="transparent"/><text x="-245" y="5" class="note">'+String(p.n).padStart(2,'0')+'</text><text text-anchor="end" x="-24" y="5" style="font-size:14px">'+esc(label)+'</text><circle r="'+(p.targets.length>1?7:4.5)+'" fill="#262626"/></g>'
  }
  for(const g of graphGoals){
- const guess=g.state==='待确认',on=link!=null?g.ts.includes(link):turn?g.ts.includes(turn):a==null||a===g.i
+ const guess=g.state==='待确认'
  const long=Array.from(g.name),splitAt=long.length<=16?16:14,name1=long.slice(0,splitAt).join(''),name2=long.slice(splitAt).join('')
- tags+='<g role="button" tabindex="0" data-aim="'+g.i+'" transform="translate('+g.x+' '+g.y+')" opacity="'+(on?1:.32)+'"><rect x="-30" y="-48" width="384" height="104" fill="transparent"/><path d="M-34 -4 L-26 0 L-34 4" fill="none" stroke="#666"/><circle r="19" fill="'+(guess?'white':'#222')+'" stroke="#222" stroke-width="1.6" '+(guess?'stroke-dasharray="4 4"':'')+'/>'+ (guess?'<text y="6" text-anchor="middle" style="font-size:18px">?</text>':'<circle r="6" fill="#fff"/>')+'<text x="38" y="-14" class="note">'+g.state+'　·　'+g.ts.length+' 轮依据'+(g.result?'　/　'+g.result:'')+'</text><text x="38" y="16" class="title" style="font-size:20px;letter-spacing:.2px">'+esc(name1)+(name2?'<tspan x="38" dy="25">'+esc(name2)+'</tspan>':'')+'</text></g>'
+ tags+='<g role="button" tabindex="0" data-aim="'+g.i+'" transform="translate('+g.x+' '+g.y+')"><rect x="-30" y="-48" width="384" height="104" fill="transparent"/><path d="M-34 -4 L-26 0 L-34 4" fill="none" stroke="#666"/><circle r="19" fill="'+(guess?'white':'#222')+'" stroke="#222" stroke-width="1.6" '+(guess?'stroke-dasharray="4 4"':'')+'/>'+ (guess?'<text y="6" text-anchor="middle" style="font-size:18px">?</text>':'<circle r="6" fill="#fff"/>')+'<text x="38" y="-14" class="note">'+g.state+'　·　'+g.ts.length+' 轮依据'+(g.result?'　/　'+g.result:'')+'</text><text x="38" y="16" class="title" style="font-size:20px;letter-spacing:.2px">'+esc(name1)+(name2?'<tspan x="38" dy="25">'+esc(name2)+'</tspan>':'')+'</text></g>'
  }
  board.innerHTML='<g id="plane">'+l+tags+(!graphGoals.length?'<text x="475" y="200" text-anchor="middle">暂无目标，可自行填写或恢复已排除的目标</text>':'')+'</g>'
- transform()
+ transform();paint()
 }
 function records(ts){
  return ts.map(n=>{
   const row=recent.current.rows[n-1]
   if(!row)return ''
-  return '<div class="turn"><small>第 '+n+' 轮</small><button class="locate" data-jump="'+n+'">定位原文 ↗</button><b>'+esc(atlasShort(row.q,500))+'</b><div>'+esc(atlasShort(row.a,250))+'</div></div>'
+  const answer=String(row.full||row.a||'')
+  return '<div class="turn"><small>第 '+n+' 轮 · 我</small><button class="locate" data-jump="'+n+'">定位原文 ↗</button><b>'+esc(row.q)+'</b>'+(answer?'<small>AI 回答</small><div>'+esc(answer.slice(0,260))+'</div>'+(answer.length>260?'<details><summary>展开余下回答</summary><div>'+esc(answer.slice(260))+'</div></details>':''):'')+'</div>'
  }).join('')
 }
 function drawer(name,body,left){
  side.innerHTML='<div class="row"><small>'+name+'</small><div class="sp"></div><button id="close" aria-label="关闭">✕</button></div>'+body
- side.hidden=false;side.scrollTop=0;side.style.left=left&&worldW>800?'12px':'auto'
- hover=-1;goalDraw()
+ side.hidden=false;side.scrollTop=0
+ stopHover();paint()
 }
 function evidencePanel(ts){
  active=ts.length===1?{turn:ts[0]}:null
@@ -1083,43 +1093,144 @@ function act(b){
  if(t.edit!=null)editor(+t.edit)
 }
 
+// Keep node identity during focus changes. Geometry changes only on layout or drag.
+function arc(a,b){
+ const dx=b.x-a.x,dy=b.y-a.y,bend=Math.min(.135,38/(Math.hypot(dx,dy)||1))
+ return 'M'+a.x+' '+a.y+' Q'+((a.x+b.x)/2-dy*bend)+' '+((a.y+b.y)/2+dx*bend)+' '+b.x+' '+b.y
+}
 function render(){
  if(m)return goalDraw()
- if(hover<0||!points[0].ly)captions()
+ captions()
  let zones='',lines='',dots='',labels=''
- const hit=hover>=0?[hover]:active?.ids||[]
- const chosen=i=>hit.includes(i)
- const adjacent=new Set(hit)
- for(const e of edges)if(chosen(e.a)||chosen(e.b)){adjacent.add(e.a);adjacent.add(e.b)}
  for(const g of groups){
- const b=bounds(g),single=false,x=g.tx,y=b.y-b.h+22
- if(!single)zones+='<path fill="#ededed" fill-opacity=".86" stroke="#cdcdcd" stroke-width="1" d="'+outline(g)+'"/>'
- labels+='<g data-g="'+g.k+'" tabindex="0" role="button" transform="translate('+x+' '+y+')"><text text-anchor="middle" class="'+(single?'note':'title')+'">'+(single?'独立问题':esc(g.name))+'</text></g>'
+  const b=bounds(g)
+  zones+='<path data-zone="'+g.k+'" fill="#f5f6f6" stroke="#e6e8e8" d="'+outline(g)+'"/>'
+  labels+='<g data-g="'+g.k+'" tabindex="0" role="button" transform="translate('+g.tx+' '+(b.y-b.h+22)+')"><text text-anchor="middle" class="title">'+esc(g.name)+'</text></g>'
  }
  for(const e of edges){
- const [a,b]=pair(e.a,e.b),direct=chosen(e.a)||chosen(e.b),on=chosen(e.a)&&chosen(e.b)
- const extra=!e.bridge&&!e.inner
- if(extra&&!direct&&!$('#all').checked)continue
- const strong=on||direct&&hover>=0
- const c=strong?'#090909':e.bridge?'#2b2b2b':extra?'#888888':'#a2a2a2'
- const path='M'+a.x+' '+a.y+' L'+b.x+' '+b.y
- lines+='<g data-edge="'+e.i+'" opacity="'+(hit.length&&!direct?.22:extra&&!strong?.54:1)+'"><title>'+esc(e.why)+'</title><path d="'+path+'" stroke="transparent" stroke-width="14"/><path d="'+path+'" stroke="'+c+'" stroke-width="'+(strong?2.5:e.bridge?1.85:1.15)+'" '+(extra&&!strong?'stroke-dasharray="4 5"':'')+'/></g>'
+  const path=arc(...pair(e.a,e.b))
+  lines+='<g data-edge="'+e.i+'" class="'+(e.bridge?'bridge':e.inner?'':'extra')+'"><title>'+esc(e.why)+'</title><path d="'+path+'" fill="none" stroke="transparent" stroke-width="13"/><path d="'+path+'"/></g>'
  }
- points.forEach(p=>{
- const selected=chosen(p.i),c=selected?'#111111':colors[p.g%colors.length]
- dots+='<g role="button" tabindex="0" aria-label="'+esc(p.name)+'" data-node="'+p.i+'" opacity="'+(hit.length&&!adjacent.has(p.i)?.35:1)+'" transform="translate('+p.x+' '+p.y+')">'+
- '<title>'+esc(D().details?.[p.i]||p.name)+' · 第 '+p.ts.join('、')+' 轮</title><rect x="-22" y="-23" width="44" height="46" fill="transparent"/>'+(p.bridge||selected?'<circle r="'+(p.r+4)+'" fill="none" stroke="'+(selected?'#111111':'#2b2b2b')+'" stroke-width="1.3"/>':'')+
- '<circle r="'+p.r+'" fill="'+c+'"/><text class="label" y="'+p.ly+'" stroke="'+'#eeeeee'+'" font-weight="'+(p.bridge?650:450)+'">'+esc(p.name)+'</text></g>'
- })
+ for(const p of points){
+  const n=String(p.ts[0]).padStart(2,'0')
+  dots+='<g role="button" tabindex="0" aria-label="'+esc(p.name)+'" data-node="'+p.i+'" transform="translate('+p.x+' '+p.y+')">'+
+   '<title>'+esc(D().details?.[p.i]||p.name)+' · 第 '+p.ts.join('、')+' 轮</title><rect x="-22" y="-23" width="44" height="46" fill="transparent"/>'+
+   '<circle class="ring" r="'+(p.r+4)+'"/><circle r="'+p.r+'" fill="'+(p.hub?'#242729':'white')+'" stroke="#353a3c" stroke-width="1.3"/>'+
+   '<text class="label" y="'+p.ly+'" font-weight="'+(p.hub?600:400)+'">'+esc(p.name)+'</text>'+
+   (p.hub?'<text class="index" y="3.5">'+n+'</text>':'')+'</g>'
+ }
  board.innerHTML='<g id="plane">'+zones+lines+dots+labels+'</g>'
- transform()
+ transform();paint()
 }
+const search=$('#search')
+let aimHover=null,focusTimer,pendingFocus
+function stopHover(){
+ clearTimeout(focusTimer);pendingFocus=null;hover=-1;aimHover=null
+}
+function requestFocus(n,aim){
+ const key=n+':'+aim
+ if(key===pendingFocus)return
+ pendingFocus=key
+ clearTimeout(focusTimer)
+ if(n===hover&&aim===aimHover)return
+ const delay=n<0&&aim==null?145:hover>=0||aimHover!=null?20:75
+ focusTimer=setTimeout(()=>{hover=n;aimHover=aim;paint()},delay)
+}
+function paint(){
+ const q=search.value.trim().toLowerCase()
+ const found=t=>String(t).toLowerCase().includes(q)
+ const mark=(el,on,dim)=>{
+  el.classList.toggle('hot',!!on);el.classList.toggle('dim',!!dim)
+ }
+ let count=0
+ if(m){
+  const goal=aimHover??(hover<0&&!q?active?.aim:null)
+  const turn=hover>=0?hover:aimHover==null&&!q?active?.turn:null
+  const turns=new Set(),aims=new Set()
+  const filtering=turn!=null||goal!=null||!!q
+  for(const p of proof){
+   const rowHit=turn!=null?p.n===turn:goal==null&&q&&found(D().turns[p.n-1][0])
+   if(rowHit)turns.add(p.n)
+   for(const g of p.targets){
+    if(rowHit||goal===g.i||(goal==null&&turn==null&&q&&found(g.name))){
+     aims.add(g.i);turns.add(p.n)
+    }
+   }
+  }
+  count=turns.size+aims.size
+  for(const el of board.querySelectorAll('[data-proof],[data-aim]')){
+   const d=el.dataset
+   const on=d.link!=null?turns.has(+d.link)&&aims.has(+d.aim):d.aim!=null?aims.has(+d.aim):turns.has(+d.proof)
+   mark(el,on,filtering&&!on)
+  }
+ }else{
+  const matches=q?points.filter(p=>found(p.name)||found(groups[p.g].name)||p.ts.some(n=>found(D().turns[n-1][0]))).map(p=>p.i):[]
+  count=matches.length
+  const ids=new Set(hover>=0?[hover]:q?matches:active?.ids||matches)
+  const adjacent=new Set(ids),filtering=!!ids.size
+  for(const el of board.querySelectorAll('[data-edge]')){
+   const e=edges[+el.dataset.edge],direct=ids.has(e.a)||ids.has(e.b)
+   if(direct){adjacent.add(e.a);adjacent.add(e.b)}
+   const hide=!e.bridge&&!e.inner&&!direct&&!$('#all').checked
+   el.classList.toggle('off',hide);mark(el,direct,!hide&&filtering&&!direct)
+  }
+  const litGroups=new Set([...adjacent].map(i=>points[i].g))
+  for(const el of board.querySelectorAll('[data-node]')){
+   const i=+el.dataset.node
+   mark(el,ids.has(i),filtering&&!adjacent.has(i))
+   el.classList.toggle('single',ids.size===1&&ids.has(i))
+  }
+  for(const el of board.querySelectorAll('[data-zone],[data-g]')){
+   const on=litGroups.has(+(el.dataset.zone??el.dataset.g))
+   mark(el,on,filtering&&!on)
+  }
+ }
+ $('#matches').textContent=q?(count?count+' 项':'无匹配'):''
+}
+search.oninput=()=>{stopHover();paint()}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 function transform(){
+ if(!m){
+  board.classList.toggle('far',cam.z<.66)
+  board.style.setProperty('--group-size',Math.max(16,Math.min(43,13/cam.z))+'px')
+  board.style.setProperty('--node-size',Math.max(14,Math.min(17,11/cam.z))+'px')
+  board.style.setProperty('--readable',Math.min(56,13/cam.z)+'px')
+ }
  $('#plane').setAttribute('transform','translate('+cam.x+' '+cam.y+') scale('+cam.z+')')
  $('#zoom').textContent=Math.round(cam.z/ratio*100)+'%'
 }
 function zoom(f,x=worldW/2,y=worldH/2){
- const z=Math.max(.4*ratio,Math.min(3*ratio,cam.z*f))
+ const z=Math.max(.4*ratio,Math.min(Math.max(2.5,3*ratio),cam.z*f))
  cam={x:x+(cam.x-x)*z/cam.z,y:y+(cam.y-y)*z/cam.z,z};transform()
 }
 function bar(){
@@ -1150,16 +1261,16 @@ function show(type,i){
  }
  if(type!=='node')actions=ids.map(n=>pick('node',n,points[n].name)).join('')
  const ts=[...new Set(ids.flatMap(id=>points[id].ts))].sort((a,b)=>a-b)
- active={type,i,ids};hover=-1
- side.innerHTML='<div class="row"><small>'+esc(kicker)+'</small><div class="sp"></div><button id="close" aria-label="关闭">✕</button></div><h2>'+esc(title)+'</h2>'+desc+actions+'<hr><small>会话摘录　/　'+ts.length+' 轮</small>'+records(ts)
+ active={type,i,ids};stopHover()
+ side.innerHTML='<div class="row"><small>'+esc(kicker)+'</small><div class="sp"></div><button id="close" aria-label="关闭">✕</button></div><h2>'+esc(title)+'</h2>'+desc+actions+'<hr><small>对话原文　/　'+ts.length+' 轮</small>'+records(ts)
  side.hidden=false;side.scrollTop=0
- const xs=ids.map(id=>points[id].x*cam.z+cam.x)
- side.style.left=worldW>800&&Math.max(...xs)>worldW-380&&Math.min(...xs)>375?'12px':'auto'
- render()
+ paint()
+
+
 }
-function closeSide(){side.hidden=true;active=null;hover=-1;render()}
+function closeSide(){side.hidden=true;active=null;stopHover();paint()}
 function update(){
- active=null;side.hidden=true;hover=-1
+ active=null;side.hidden=true;stopHover()
  switchLens()
 
  if(m)return placeGoals()
@@ -1167,8 +1278,8 @@ function update(){
  $('#info').innerHTML='<b>'+D().turns.length+' 轮　/　'+D().sets[0].length+' 个'+(m?'目标':'话题')+'</b><br><small>'+bridges.length+' 条关键联系　·　点击连线查看依据</small>'
 
 }
-$('#all').onchange=render
-$('#reset').onclick=update
+$('#all').onchange=paint
+$('#reset').onclick=()=>{search.value='';update()}
 $('#plus').onclick=()=>zoom(1.2)
 $('#minus').onclick=()=>zoom(.83)
 $('#question').onclick=()=>show('idea',ins)
@@ -1179,13 +1290,15 @@ function click(t){if(t.aim!=null)return aimPanel(+t.aim);if(t.proof!=null)return
 board.onpointerdown=e=>{
  if(e.button)return
  const t=target(e),p=m?null:points[t.node]
+ pendingFocus=null;clearTimeout(focusTimer)
  drag={t,x:e.clientX,y:e.clientY,p:p&&{...p},cam:{...cam}}
  board.setPointerCapture(e.pointerId)
 }
 board.onpointermove=e=>{
  if(!drag){
- const n=Number((m?target(e).proof:target(e).node)??-1)
- if(n!==hover){hover=n;render()}
+ const t=target(e)
+ requestFocus(Number((m?t.proof:t.node)??-1),m&&t.aim!=null?+t.aim:null)
+
  return
  }
  const dx=e.clientX-drag.x,dy=e.clientY-drag.y
@@ -1198,14 +1311,14 @@ board.onpointermove=e=>{
 }
 board.onpointerup=()=>{const prev=drag;drag=null;if(prev&&!prev.moved)click(prev.t)}
 board.onpointercancel=()=>drag=null
-board.onpointerleave=()=>{if(!drag){hover=-1;render()}}
+board.onpointerleave=()=>{if(!drag)requestFocus(-1,null)}
 board.onwheel=e=>{e.preventDefault();const r=board.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.0014),e.clientX-r.left,e.clientY-r.top)}
 board.onkeydown=e=>{if(e.key==='Enter')click(target(e))}
 
  const pages=Math.ceil(model.items.length/limit)
  $('#pages').hidden=!!m||pages<2
  function turnPage(delta){
-  page=Math.max(0,Math.min(pages-1,page+delta));ins=0;chunk()
+  search.value='';  page=Math.max(0,Math.min(pages-1,page+delta));ins=0;chunk()
   $('#page').textContent=(page+1)+' / '+pages
   $('#earlier').disabled=page===0;$('#later').disabled=page===pages-1
   update()
@@ -1213,6 +1326,7 @@ board.onkeydown=e=>{if(e.key==='Enter')click(target(e))}
  $('#earlier').onclick=()=>turnPage(-1)
  $('#later').onclick=()=>turnPage(1)
  const onKey=e=>{
+  if(e.key==='Escape'&&root.activeElement===search&&search.value){e.preventDefault();e.stopImmediatePropagation();search.value='';search.oninput();return}
   if(e.key==='Escape'&&!side.hidden&&!e.isComposing){e.stopImmediatePropagation();closeSide()}
  }
  window.addEventListener('keydown',onKey,true)
@@ -1224,7 +1338,7 @@ board.onkeydown=e=>{if(e.key==='Enter')click(target(e))}
  })
  turnPage(0)
  resize.observe(board)
- return ()=>{window.removeEventListener('keydown',onKey,true);resize.disconnect();cancelAnimationFrame(frame);root.replaceChildren()}
+ return ()=>{stopHover();window.removeEventListener('keydown',onKey,true);resize.disconnect();cancelAnimationFrame(frame);root.replaceChildren()}
 }
 
 // Time panorama. Store only turn membership, never copies of conversation text.
